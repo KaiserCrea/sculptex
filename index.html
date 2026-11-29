@@ -212,7 +212,7 @@ video{width:100%;border-radius:14px;background:#000;max-height:46vh;object-fit:c
   <div class="hero" data-h="track"></div>
   <div class="pad">
     <div class="card stats">
-      <div><span class="num metal" id="wAvg">–</span><span class="mut">kg · moyenne 7 j</span></div>
+      <div><span class="num metal" id="wAvg">–</span><span class="mut">kg · moyenne lissée</span></div>
       <div><span class="num metal" id="wTr">–</span><span class="mut" id="wTrTxt">tendance</span></div>
       <div><span class="num metal" id="cLast">–</span><span class="mut" id="cDiff">cm · taille</span></div>
     </div>
@@ -236,6 +236,7 @@ video{width:100%;border-radius:14px;background:#000;max-height:46vh;object-fit:c
       <h2>Évolution du poids</h2>
       <div class="seg"><button data-r="30" onclick="setRange(30)">1 mois</button><button data-r="90" onclick="setRange(90)">3 mois</button><button data-r="365" onclick="setRange(365)">1 an</button></div>
       <div id="chart" style="margin-top:10px"></div>
+      <div class="mut" id="waterNote" style="margin-top:4px;font-size:12px;display:none"><span style="color:#7fb2ff">○</span> 💧 eau probable : pesée dans les 3 jours après un écart, comptée à part dans la moyenne et la tendance.</div>
       <div class="mut" style="margin-top:6px"><span style="color:var(--green)">●</span> Sèche &nbsp; <span style="color:var(--blue)">●</span> Entretien &nbsp; <span style="color:var(--orange)">●</span> Prise de masse</div>
     </div>
     <div class="card">
@@ -548,10 +549,18 @@ window.addEventListener('popstate',()=>{
 /* ---------- calculs ---------- */
 const daysBetween=(a,b)=>Math.round((parseD(b)-parseD(a))/864e5);
 function weeksIn(){return Math.floor(daysBetween(cur().start,today())/7)}
+/* écart = journée à plus de 30 % au-dessus de la cible ; les 3 pesées suivantes = eau probable */
+function isEcart(d){const t=dayTot(d),tg=S.targets[phaseAt(d)];return t.n>0&&tg&&t.k>tg.k*1.3}
+function isWater(d){const x=parseD(d);for(let i=1;i<=3;i++){if(isEcart(dkey(new Date(x.getFullYear(),x.getMonth(),x.getDate()-i))))return true}return false}
+/* moyenne lissée : les pesées récentes comptent un peu plus, les pesées « eau probable » sont écartées
+   (ou comptent à moitié s'il ne reste pas au moins 2 autres pesées dans la période) */
 function avgBetween(fromDaysAgo,toDaysAgo){
   const now=parseD(today());
-  const x=S.weights.filter(w=>{const a=(now-parseD(w.d))/864e5;return a>=toDaysAgo&&a<fromDaysAgo}).map(w=>w.kg);
-  return x.length?x.reduce((a,b)=>a+b,0)/x.length:null;
+  const L=S.weights.filter(w=>{const a=(now-parseD(w.d))/864e5;return a>=toDaysAgo&&a<fromDaysAgo}).map(w=>({kg:w.kg,a:(now-parseD(w.d))/864e5,wa:isWater(w.d)}));
+  if(!L.length)return null;
+  const dry=L.filter(x=>!x.wa).length;
+  let sw=0,sv=0;L.forEach(x=>{const ww=(toDaysAgo===0?Math.pow(0.85,x.a):1)*(x.wa?(dry>=2?0:0.5):1);sw+=ww;sv+=ww*x.kg});
+  return sw?sv/sw:L.reduce((a,b)=>a+b.kg,0)/L.length;
 }
 function curWeight(){const a=avgBetween(7,0);if(a!=null)return a;const l=S.weights[S.weights.length-1];return l?l.kg:null}
 function nWeights(f,t){const now=parseD(today());return S.weights.filter(w=>{const a=(now-parseD(w.d))/864e5;return a>=t&&a<f}).length}
@@ -566,9 +575,9 @@ function trendMsg(t){
 }
 function slopeOf(pts){/* pts: [{d,val}] -> unités par jour */
   if(pts.length<2)return null;const t0=parseD(pts[0].d);
-  const xs=pts.map(p=>(parseD(p.d)-t0)/864e5),ys=pts.map(p=>p.val);
-  const mx=xs.reduce((a,b)=>a+b,0)/xs.length,my=ys.reduce((a,b)=>a+b,0)/ys.length;
-  let n=0,d=0;xs.forEach((x,i)=>{n+=(x-mx)*(ys[i]-my);d+=(x-mx)*(x-mx)});
+  const xs=pts.map(p=>(parseD(p.d)-t0)/864e5),ys=pts.map(p=>p.val),ws=pts.map(p=>p.wt==null?1:p.wt),W=ws.reduce((a,b)=>a+b,0);
+  const mx=xs.reduce((a,x,i)=>a+x*ws[i],0)/W,my=ys.reduce((a,y,i)=>a+y*ws[i],0)/W;
+  let n=0,d=0;xs.forEach((x,i)=>{n+=ws[i]*(x-mx)*(ys[i]-my);d+=ws[i]*(x-mx)*(x-mx)});
   return d?n/d:null;
 }
 function bmrOf(w,h,age,sex){return 10*w+6.25*h-5*age+(sex==='f'?-161:5)}
@@ -599,7 +608,7 @@ function tdeeReal(){
   for(let i=1;i<=28;i++){const L=S.log[dkey(new Date(now-i*864e5))];if(L&&L.length){const k=L.reduce((a,e)=>a+e.k,0);if(k>=1000)kc.push(k)}}
   const ws=S.weights.filter(w=>{const a=(now-parseD(w.d))/864e5;return a>=0&&a<=28});
   if(kc.length<21||ws.length<8)return{ok:false,days:kc.length,ws:ws.length};
-  const sl=slopeOf(ws.map(w=>({d:w.d,val:w.kg})));
+  const sl=slopeOf(ws.map(w=>({d:w.d,val:w.kg,wt:isWater(w.d)?0.4:1})));
   if(sl==null)return{ok:false,days:kc.length,ws:ws.length};
   const avg=kc.reduce((a,b)=>a+b,0)/kc.length;
   return{ok:true,tdee:avg-sl*7700,days:kc.length};
@@ -1013,7 +1022,8 @@ function drawChart(){
   const ticks=TV.map(val=>'<text x="0" y="'+(y(val)+4)+'" fill="#aaa294" font-size="10">'+fr(val,tst<1?1:0)+'</text><line x1="'+P+'" x2="'+W+'" y1="'+y(val)+'" y2="'+y(val)+'" stroke="#2a2825" stroke-width="0.6"/>').join('');
   const goalL=(S.goal&&S.goal.kg)?'<line x1="'+P+'" x2="'+W+'" y1="'+y(S.goal.kg)+'" y2="'+y(S.goal.kg)+'" stroke="#e9c27a" stroke-width="1" stroke-dasharray="4 4" opacity=".7"/><text x="'+(W-2)+'" y="'+(y(S.goal.kg)-4)+'" text-anchor="end" fill="#e9c27a" font-size="10">objectif</text>':'';
   const last=pts[pts.length-1];
-  el.innerHTML='<svg viewBox="0 0 '+W+' '+H+'" width="100%"><defs><linearGradient id="ga" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e9c27a" stop-opacity=".38"/><stop offset="1" stop-color="#e9c27a" stop-opacity="0"/></linearGradient><linearGradient id="gl" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#b98a3c"/><stop offset="1" stop-color="#fff1c9"/></linearGradient></defs>'+ticks+goalL+'<path d="'+area+'" fill="url(#ga)"/>'+bands+'<path d="'+curve+'" fill="none" stroke="url(#gl)" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/><circle cx="'+x(last.d)+'" cy="'+y(last.kg)+'" r="6" fill="#f7dc9c" opacity=".25"/><circle cx="'+x(last.d)+'" cy="'+y(last.kg)+'" r="3.5" fill="#fff1c9"/><text x="'+Math.min(x(last.d),W-4)+'" y="'+Math.max(10,y(last.kg)-10)+'" text-anchor="end" fill="#f7dc9c" font-size="11" font-weight="700">'+fr(last.kg)+' kg</text></svg>';
+  const wn=$('waterNote');if(wn)wn.style.display=pts.some(p=>isWater(p.d))?'':'none';
+  el.innerHTML='<svg viewBox="0 0 '+W+' '+H+'" width="100%"><defs><linearGradient id="ga" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e9c27a" stop-opacity=".38"/><stop offset="1" stop-color="#e9c27a" stop-opacity="0"/></linearGradient><linearGradient id="gl" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#b98a3c"/><stop offset="1" stop-color="#fff1c9"/></linearGradient></defs>'+ticks+goalL+'<path d="'+area+'" fill="url(#ga)"/>'+bands+'<path d="'+curve+'" fill="none" stroke="url(#gl)" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>'+pts.filter(p=>p!==last&&isWater(p.d)).map(p=>'<circle cx="'+x(p.d)+'" cy="'+y(p.kg)+'" r="3.2" fill="#0b0b0b" stroke="#7fb2ff" stroke-width="1.6"/>').join('')+'<circle cx="'+x(last.d)+'" cy="'+y(last.kg)+'" r="6" fill="#f7dc9c" opacity=".25"/><circle cx="'+x(last.d)+'" cy="'+y(last.kg)+'" r="3.5" fill="#fff1c9"/><text x="'+Math.min(x(last.d),W-4)+'" y="'+Math.max(10,y(last.kg)-10)+'" text-anchor="end" fill="#f7dc9c" font-size="11" font-weight="700">'+fr(last.kg)+' kg</text></svg>';
 }
 
 /* ---------- photos (stockées dans IndexedDB) ---------- */
@@ -1190,7 +1200,7 @@ function renderHist(){
     if(prev!=null){const dd=Math.round((val-prev)*10)/10;if(dd===0)df='<small>=</small>';else{const ph=phaseAt(d);let good=null;
       if(t==='w')good=ph==='seche'?dd<0:ph==='masse'?dd>0:null;else if(t==='c')good=ph==='masse'?null:dd<0;else good=dd<0;
       df='<small style="color:'+(good==null?'var(--mut)':good?'var(--green)':'var(--orange)')+'">'+(dd>0?'+':'−')+fr(Math.abs(dd))+'</small>'}}
-    return '<span>'+fr(val,val%1?1:0)+' '+u+df+'</span>'};
+    return '<span><i style="font-style:normal;white-space:nowrap">'+(t==='w'&&isWater(d)?'<b title="eau probable après un écart" style="font-weight:400;font-size:12px">💧</b> ':'')+fr(val,val%1?1:0)+' '+u+'</i>'+df+'</span>'};
   const list=histAll?dates:dates.slice(0,5);
   $('histList').innerHTML='<div class="hcap"><span></span><div><span>Poids</span><span>Taille</span><span>% gras</span></div></div>'+
     list.map(d=>'<button class="hrow" onclick="editMeasures(\''+d+'\')"><span class="hd">'+fmtD(d)+'</span><span class="hv">'+cell('w',d)+cell('c',d)+cell('f',d)+'</span></button>').join('');

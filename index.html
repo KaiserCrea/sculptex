@@ -103,6 +103,10 @@ nav button.on{color:var(--gold);background:radial-gradient(ellipse at 50% 0%,rgb
 #toast.on{opacity:1;pointer-events:auto}
 #toast button{background:none;border:none;color:#8a5a12;font-weight:700;padding:0}
 dialog{background:#141311;color:var(--txt);border:1px solid rgba(233,194,122,.4);border-radius:22px;padding:18px;width:min(94vw,460px);max-height:88vh}
+dialog.full{width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;margin:0;border-radius:0;border:none;padding:16px 14px calc(16px + env(safe-area-inset-bottom))}
+.dtl{background:none;border:1px solid var(--line2);border-radius:10px;padding:5px 10px;font-size:13px;color:var(--gold2)}
+.dinfo{min-height:46px;margin-top:8px;padding:8px 12px;border-radius:12px;background:#1a1917;font-size:13px;line-height:1.45}
+.dsum{display:grid;grid-template-columns:1fr 1fr;gap:6px 14px;margin-top:12px;font-size:13px}.dsum b{color:var(--gold2);font-weight:600}
 dialog::backdrop{background:rgba(0,0,0,.7)}
 .chk{display:flex;align-items:center;gap:10px;padding:7px 0}
 .chk input{width:auto}
@@ -233,11 +237,10 @@ video{width:100%;border-radius:14px;background:#000;max-height:46vh;object-fit:c
     </div>
     <div class="card" id="goalCard"></div>
     <div class="card">
-      <h2>Évolution du poids</h2>
+      <div style="display:flex;justify-content:space-between;align-items:baseline"><h2>Évolution du poids</h2><button class="dtl" onclick="openChart()">Détails ›</button></div>
       <div class="seg"><button data-r="30" onclick="setRange(30)">1 mois</button><button data-r="90" onclick="setRange(90)">3 mois</button><button data-r="365" onclick="setRange(365)">1 an</button></div>
-      <div id="chart" style="margin-top:10px"></div>
-      <div class="mut" id="waterNote" style="margin-top:4px;font-size:12px;display:none"><span style="color:#7fb2ff">○</span> 💧 eau probable : pesée dans les 3 jours après un écart, comptée à part dans la moyenne et la tendance.</div>
-      <div class="mut" style="margin-top:6px"><span style="color:var(--green)">●</span> Sèche &nbsp; <span style="color:var(--blue)">●</span> Entretien &nbsp; <span style="color:var(--orange)">●</span> Prise de masse</div>
+      <div id="chart" style="margin-top:10px" onclick="openChart()"></div>
+      <div class="mut" style="margin-top:2px;font-size:12px">Courbe de tendance : ta moyenne lissée, sans les variations d'eau.</div>
     </div>
     <div class="card">
       <h2>Photos avant/après</h2>
@@ -247,7 +250,8 @@ video{width:100%;border-radius:14px;background:#000;max-height:46vh;object-fit:c
         <button class="btn" onclick="openCompare()">Comparer</button>
       </div>
       <input type="file" id="phIn" accept="image/*" style="display:none" onchange="addPhoto(this)">
-      <div class="ph" id="phGrid"></div>
+      <button class="btn" id="phTog" style="width:100%;text-align:left" onclick="togPhotos()">📁 Photos</button>
+      <div class="ph" id="phGrid" style="display:none;margin-top:10px"></div>
     </div>
     <div class="card">
       <h2>Historique</h2>
@@ -456,6 +460,17 @@ function migrate(s){
     if(s.targets&&s.targets.seche&&s.targets.entretien&&s.targets.seche.k>s.targets.entretien.k-300)s.targets.seche.k=Math.round((s.targets.entretien.k-s.deficit)/50)*50;
     if(!s.longTerm)s.longTerm="Objectif : 90 kg sec (≈ 10 % de gras), ≈ +8 kg de muscle, horizon ≈ 2032.\nRepère : poids en fin de sèche à ≈ 84 cm de tour de taille.\n2027 : ≈ 82 kg\n2028 : ≈ 83,5 kg\n2029 : ≈ 85 kg\n2030 : ≈ 86,5 kg\n2031 : ≈ 88 kg\n2032 : ≈ 89–90 kg\nUn cycle sèche / entretien / prise de masse par an, ≈ +1,5 kg de muscle par an.";
   }
+  if(!s.v25){s.v25=1;s.plan=s.plan||[];
+    const rid=()=>Math.random().toString(36).slice(2,9),td=(()=>{const n=new Date();return n.getFullYear()+'-'+String(n.getMonth()+1).padStart(2,'0')+'-'+String(n.getDate()).padStart(2,'0')})();
+    const cp=s.phases&&s.phases[s.phases.length-1],inEnt=cp&&cp.p==='entretien'&&cp.start>='2026-12-01';
+    s.plan=s.plan.filter(x=>!(x.p==='entretien'&&x.start>='2026-12-01'&&x.start<='2026-12-31'));
+    if(!inEnt&&td<='2026-12-24')s.plan.push({id:rid(),p:'entretien',start:'2026-12-24',kg:null,cm:null});
+    if(!s.plan.some(x=>x.p==='seche'&&x.start>='2027-01-01'&&x.start<='2027-01-31'))s.plan.push({id:rid(),p:'seche',start:'2027-01-04',kg:84,cm:89});
+    if(!s.plan.some(x=>x.p==='entretien'&&x.start>='2027-01-15'&&x.start<='2027-02-14'))s.plan.push({id:rid(),p:'entretien',start:'2027-02-01',kg:null,cm:null});
+    const gs=s.plan.find(x=>x.p==='seche'&&x.start>='2027-02-02'&&x.start<='2027-03-31');
+    if(gs){gs.start='2027-02-15';if(gs.kg==null&&gs.cm==null){gs.kg=82;gs.cm=85}}else s.plan.push({id:rid(),p:'seche',start:'2027-02-15',kg:82,cm:85});
+    s.planSnooze=null;
+  }
   if(!s.recipes)s.recipes=START_RECIPES.map(r=>({...r,id:uid()}));
   s.recipes.forEach(r=>{if(!r.cat)r.cat=guessCat(r);if(!Array.isArray(r.tags))r.tags=autoTags(r)});
   if(!s.plan)s.plan=[];
@@ -525,7 +540,7 @@ function go(t,back){
   scrollPos[curTab]=window.scrollY;
   const dx=TABS.indexOf(t)>TABS.indexOf(curTab)?40:-40;
   if(!back){tabStack.push(curTab);if(tabStack.length>20)tabStack.shift()}
-  curTab=t;ss.set(TABKEY,t);
+  curTab=t;ss.set(TABKEY,t);if(phOpen)togPhotos(false);
   showTab(t,dx);render();
   requestAnimationFrame(()=>window.scrollTo(0,scrollPos[t]||0));
 }
@@ -626,7 +641,7 @@ function render(){
   /* alertes */
   const al=[];
   const due=S.plan.filter(x=>x.start<=today()).sort((a,b)=>b.start.localeCompare(a.start))[0];
-  if(due&&due.p!==ph.p&&!planSnooze)al.push(['info','Ton planning prévoit de passer en '+PH[due.p].n.toLowerCase()+' depuis le '+fmtD(due.start)+'<br><button class="btn pri" onclick="applyPlan()">Passer en '+PH[due.p].n.toLowerCase()+'</button> <button class="btn" onclick="skipPlan()">Plus tard</button>']);
+  if(due&&due.p!==ph.p&&S.planSnooze!==today())al.push(['info','Ton planning prévoit de passer en '+PH[due.p].n.toLowerCase()+' depuis le '+fmtD(due.start)+'<br><button class="btn pri" onclick="applyPlan()">Passer en '+PH[due.p].n.toLowerCase()+'</button> <button class="btn" onclick="skipPlan()">Plus tard</button>']);
   if(ph.p==='seche'&&w>=16)al.push(['warn','Ta sèche dure depuis '+w+' semaines. Pense à une pause de 2 à 4 semaines à l\'entretien.']);
   if(ph.p==='masse'&&w>=26)al.push(['warn','Prise de masse depuis '+w+' semaines. Surveille ton tour de taille et prépare ta sèche.']);
   if(ph.p==='entretien'&&w>=8&&!nextPlan)al.push(['warn','Entretien depuis '+w+' semaines. Il est peut-être temps de programmer ta prochaine phase.']);
@@ -1003,27 +1018,94 @@ function smoothPath(P){const n=P.length;if(n<3)return 'M'+P.map(p=>p.join(',')).
   for(let i=0;i<n-1;i++){if(d[i]===0){m[i]=m[i+1]=0;continue}const a=m[i]/d[i],b=m[i+1]/d[i],t=a*a+b*b;if(t>9){const k=3/Math.sqrt(t);m[i]=k*a*d[i];m[i+1]=k*b*d[i]}}
   let s='M'+P[0][0]+','+P[0][1];for(let i=0;i<n-1;i++){const h=(P[i+1][0]-P[i][0])/3;s+=' C'+(P[i][0]+h)+','+(P[i][1]+m[i]*h)+' '+(P[i+1][0]-h)+','+(P[i+1][1]-m[i+1]*h)+' '+P[i+1][0]+','+P[i+1][1]}
   return s}
-function drawChart(){
-  const el=$('chart');
-  const now=parseD(today()),first=S.weights.length?parseD([...S.weights].sort((a,b)=>a.d.localeCompare(b.d))[0].d):now;
-  const from=new Date(Math.max(now-RANGE*864e5,Math.min(first,now-864e5))),SPAN=Math.max(1,Math.round((now-from)/864e5));
-  const pts=S.weights.filter(w=>parseD(w.d)>=from).sort((a,b)=>a.d.localeCompare(b.d));
-  if(pts.length<2){el.innerHTML='<div class="mut" style="padding:24px 0;text-align:center">La courbe apparaîtra après 2 pesées.</div>';return}
-  const W=340,H=170,P=30,B=H-16;
-  const vs=pts.map(p=>p.kg);if(S.goal&&S.goal.kg)vs.push(S.goal.kg);
+/* tendance : moyenne lissée sur 7 jours à une date donnée (mêmes règles que la moyenne affichée) */
+function trendAt(dk){
+  const end=parseD(dk);
+  const L=S.weights.filter(w=>{const a=(end-parseD(w.d))/864e5;return a>=0&&a<7}).map(w=>({kg:w.kg,a:(end-parseD(w.d))/864e5,wa:isWater(w.d)}));
+  if(!L.length)return null;
+  const dry=L.filter(x=>!x.wa).length;let sw=0,sv=0;
+  L.forEach(x=>{const ww=Math.pow(0.85,x.a)*(x.wa?(dry>=2?0:0.5):1);sw+=ww;sv+=ww*x.kg});
+  return sw?sv/sw:null;
+}
+const MOC=['janv.','févr.','mars','avr.','mai','juin','juil.','août','sept.','oct.','nov.','déc.'];
+function xTicks(from,now,span){
+  const T=[];
+  if(span<=45){const d=new Date(from);d.setDate(d.getDate()+((8-d.getDay())%7));for(;d<=now;d.setDate(d.getDate()+7))T.push([new Date(d),d.getDate()+'/'+(d.getMonth()+1)])}
+  else{const st=span<=120?1:span<=400?2:span<=800?3:6;const d=new Date(from.getFullYear(),from.getMonth()+1,1);
+    for(;d<=now;d.setMonth(d.getMonth()+st))T.push([new Date(d),MOC[d.getMonth()]+(span>400?' '+String(d.getFullYear()).slice(2):'')])}
+  return T;
+}
+function chartData(range){
+  const now=parseD(today()),srt=[...S.weights].sort((a,b)=>a.d.localeCompare(b.d)),first=srt.length?parseD(srt[0].d):now;
+  const from=new Date(Math.max(now-range*864e5,Math.min(first,now-864e5))),span=Math.max(1,Math.round((now-from)/864e5));
+  const pts=srt.filter(w=>parseD(w.d)>=from);
+  const tr=[];pts.forEach(p=>{if(tr.length&&tr[tr.length-1].d===p.d)return;const t=trendAt(p.d);if(t!=null)tr.push({d:p.d,kg:t})});
+  const tn=trendAt(today());if(tn!=null&&(!tr.length||tr[tr.length-1].d<today()))tr.push({d:today(),kg:tn});
+  return{now,from,span,pts,tr};
+}
+function chartSVG(range,det){
+  const C=chartData(range),{now,from,span,pts,tr}=C;
+  if(pts.length<2||tr.length<2)return null;
+  const W=340,H=det?330:180,P=30,top=14,B=H-(det?28:22);
+  const vs=tr.map(p=>p.kg);if(det)pts.forEach(p=>vs.push(p.kg));if(S.goal&&S.goal.kg)vs.push(S.goal.kg);
   const lo0=Math.min(...vs),hi0=Math.max(...vs),sp=hi0-lo0,tst=sp<=1.6?0.5:sp<=4?1:sp<=9?2:5;
-  let mn=Math.floor((lo0-0.15)/tst)*tst,mx=Math.ceil((hi0+0.15)/tst)*tst;if(mx-mn<2*tst)mx=mn+2*tst;
-  const x=d=>P+(parseD(d)-from)/(now-from)*(W-P-8),y=val=>16+(mx-val)/(mx-mn)*(B-30);
-  let bands='';const step=Math.max(1,Math.round(SPAN/90));
-  for(let i=0;i<SPAN;i+=step){const d=dkey(new Date(from.getTime()+i*864e5));bands+='<rect x="'+x(d)+'" y="'+(B-4)+'" width="'+Math.min((W-P-8)/SPAN*step+0.6,W-x(d))+'" height="4" fill="'+PH[phaseAt(d)].c+'"/>'}
-  const XY=pts.map(p=>[x(p.d),y(p.kg)]),curve=smoothPath(XY);
-  const area=curve+' L'+XY[XY.length-1][0]+','+(B-6)+' L'+XY[0][0]+','+(B-6)+' Z';
+  let mn=Math.floor((lo0-0.2)/tst)*tst,mx=Math.ceil((hi0+0.2)/tst)*tst;if(mx-mn<2*tst)mx=mn+2*tst;
+  const x=d=>P+(parseD(d)-from)/(now-from)*(W-P-10),xD=dt=>P+(dt-from)/(now-from)*(W-P-10),y=v=>top+(mx-v)/(mx-mn)*(B-top-(det?8:2));
   const TV=[];for(let v=mn;v<=mx+1e-9;v+=tst)TV.push(Math.round(v*10)/10);
-  const ticks=TV.map(val=>'<text x="0" y="'+(y(val)+4)+'" fill="#aaa294" font-size="10">'+fr(val,tst<1?1:0)+'</text><line x1="'+P+'" x2="'+W+'" y1="'+y(val)+'" y2="'+y(val)+'" stroke="#2a2825" stroke-width="0.6"/>').join('');
-  const goalL=(S.goal&&S.goal.kg)?'<line x1="'+P+'" x2="'+W+'" y1="'+y(S.goal.kg)+'" y2="'+y(S.goal.kg)+'" stroke="#e9c27a" stroke-width="1" stroke-dasharray="4 4" opacity=".7"/><text x="'+(W-2)+'" y="'+(y(S.goal.kg)-4)+'" text-anchor="end" fill="#e9c27a" font-size="10">objectif</text>':'';
-  const last=pts[pts.length-1];
-  const wn=$('waterNote');if(wn)wn.style.display=pts.some(p=>isWater(p.d))?'':'none';
-  el.innerHTML='<svg viewBox="0 0 '+W+' '+H+'" width="100%"><defs><linearGradient id="ga" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e9c27a" stop-opacity=".38"/><stop offset="1" stop-color="#e9c27a" stop-opacity="0"/></linearGradient><linearGradient id="gl" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#b98a3c"/><stop offset="1" stop-color="#fff1c9"/></linearGradient></defs>'+ticks+goalL+'<path d="'+area+'" fill="url(#ga)"/>'+bands+'<path d="'+curve+'" fill="none" stroke="url(#gl)" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>'+pts.filter(p=>p!==last&&isWater(p.d)).map(p=>'<circle cx="'+x(p.d)+'" cy="'+y(p.kg)+'" r="3.2" fill="#0b0b0b" stroke="#7fb2ff" stroke-width="1.6"/>').join('')+'<circle cx="'+x(last.d)+'" cy="'+y(last.kg)+'" r="6" fill="#f7dc9c" opacity=".25"/><circle cx="'+x(last.d)+'" cy="'+y(last.kg)+'" r="3.5" fill="#fff1c9"/><text x="'+Math.min(x(last.d),W-4)+'" y="'+Math.max(10,y(last.kg)-10)+'" text-anchor="end" fill="#f7dc9c" font-size="11" font-weight="700">'+fr(last.kg)+' kg</text></svg>';
+  let g=TV.map(v=>'<text x="0" y="'+(y(v)+4)+'" fill="#aaa294" font-size="10">'+fr(v,tst<1?1:0)+'</text><line x1="'+P+'" x2="'+W+'" y1="'+y(v)+'" y2="'+y(v)+'" stroke="#2a2825" stroke-width="0.6"/>').join('');
+  xTicks(from,now,span).forEach(([d,l])=>{const xx=xD(d);if(xx<P+8||xx>W-14)return;g+='<line x1="'+xx+'" x2="'+xx+'" y1="'+top+'" y2="'+B+'" stroke="#211f1c" stroke-width="0.6"/><text x="'+xx+'" y="'+(H-6)+'" text-anchor="middle" fill="#aaa294" font-size="10">'+l+'</text>'});
+  if(S.goal&&S.goal.kg)g+='<line x1="'+P+'" x2="'+W+'" y1="'+y(S.goal.kg)+'" y2="'+y(S.goal.kg)+'" stroke="#e9c27a" stroke-width="1" stroke-dasharray="4 4" opacity=".7"/><text x="'+(W-2)+'" y="'+(y(S.goal.kg)-4)+'" text-anchor="end" fill="#e9c27a" font-size="10">objectif '+fr(S.goal.kg,S.goal.kg%1?1:0)+'</text>';
+  if(det){
+    let bands='';const step=Math.max(1,Math.round(span/120));
+    for(let i=0;i<=span;i+=step){const d=dkey(new Date(from.getTime()+i*864e5));bands+='<rect x="'+x(d)+'" y="'+(B-4)+'" width="'+Math.min((W-P-10)/span*step+0.6,W-x(d))+'" height="4" fill="'+PH[phaseAt(d)].c+'"/>'}
+    g+=bands;
+    S.phases.forEach((ph,i)=>{if(i===0)return;const d=parseD(ph.start);if(d<=from||d>now)return;const xx=x(ph.start);
+      g+='<line x1="'+xx+'" x2="'+xx+'" y1="'+top+'" y2="'+(B-4)+'" stroke="'+PH[ph.p].c+'" stroke-width="1" stroke-dasharray="3 3" opacity=".8"/><text x="'+(xx+3)+'" y="'+(top+8)+'" fill="'+PH[ph.p].c+'" font-size="9">'+PH[ph.p].n+'</text>'});
+  }
+  const XY=tr.map(p=>[x(p.d),y(p.kg)]),curve=smoothPath(XY),bot=B-(det?6:0);
+  const area=curve+' L'+XY[XY.length-1][0]+','+bot+' L'+XY[0][0]+','+bot+' Z';
+  g+='<path d="'+area+'" fill="url(#ga'+(det?'d':'')+')"/>';
+  if(det)g+=pts.map(p=>'<circle cx="'+x(p.d)+'" cy="'+y(p.kg)+'" r="2.4" fill="'+(isWater(p.d)?'#7fb2ff':'#e9c27a')+'" opacity="'+(isWater(p.d)?.9:.6)+'"/>').join('');
+  g+='<path d="'+curve+'" fill="none" stroke="url(#gl'+(det?'d':'')+')" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>';
+  const L=tr[tr.length-1],lx=x(L.d),ly=y(L.kg);
+  g+='<circle cx="'+lx+'" cy="'+ly+'" r="6" fill="#f7dc9c" opacity=".25"/><circle cx="'+lx+'" cy="'+ly+'" r="3.5" fill="#fff1c9"/><text x="'+Math.min(lx,W-4)+'" y="'+Math.max(10,ly-10)+'" text-anchor="end" fill="#f7dc9c" font-size="11" font-weight="700">'+fr(L.kg)+' kg</text>';
+  if(det)g+='<line id="dGuide" y1="'+top+'" y2="'+B+'" stroke="#fff1c9" stroke-width="0.8" opacity="0"/><circle id="dDot" r="4.5" fill="none" stroke="#fff1c9" stroke-width="1.5" opacity="0"/>';
+  const k=det?'d':'';
+  const svg='<svg viewBox="0 0 '+W+' '+H+'" width="100%"'+(det?' id="dSvg" style="touch-action:none"':'')+'><defs><linearGradient id="ga'+k+'" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e9c27a" stop-opacity=".32"/><stop offset="1" stop-color="#e9c27a" stop-opacity="0"/></linearGradient><linearGradient id="gl'+k+'" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#b98a3c"/><stop offset="1" stop-color="#fff1c9"/></linearGradient></defs>'+g+'</svg>';
+  return{svg,C,x,y,W};
+}
+function drawChart(){
+  const el=$('chart'),r=chartSVG(RANGE,false);
+  el.innerHTML=r?r.svg:'<div class="mut" style="padding:24px 0;text-align:center">La courbe apparaîtra après 2 pesées.</div>';
+}
+/* ---------- graphique détaillé (plein écran) ---------- */
+let DRANGE=null,DCH=null;
+function openChart(){
+  if(S.weights.length<2){toast('Il faut au moins 2 pesées');return}
+  DRANGE=DRANGE||RANGE;
+  dlgOpen('<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><h2 style="margin:0">Évolution du poids</h2><button class="dtl" onclick="dlgClose()">Fermer</button></div>'+
+    '<div class="seg" id="dSeg">'+[[30,'1 mois'],[90,'3 mois'],[365,'1 an'],[99999,'Tout']].map(([r,l])=>'<button data-dr="'+r+'" onclick="setDRange('+r+')">'+l+'</button>').join('')+'</div>'+
+    '<div id="dChart" style="margin-top:10px"></div><div class="dinfo" id="dInfo"><span class="mut">Touche la courbe pour voir le détail d\'une pesée.</span></div><div class="dsum" id="dSum"></div>'+
+    '<div class="mut" style="margin-top:12px;font-size:12px;line-height:1.6"><span style="color:#f7dc9c">━</span> tendance (moyenne lissée) &nbsp; <span style="color:#e9c27a">●</span> pesée &nbsp; <span style="color:#7fb2ff">●</span> eau probable (3 jours après un écart)<br><span style="color:var(--green)">■</span> Sèche &nbsp; <span style="color:var(--blue)">■</span> Entretien &nbsp; <span style="color:var(--orange)">■</span> Prise de masse</div>');
+  $('dlg').classList.add('full');
+  setDRange(DRANGE);
+}
+function setDRange(r){
+  DRANGE=r;document.querySelectorAll('[data-dr]').forEach(b=>b.classList.toggle('on',+b.dataset.dr===r));
+  DCH=chartSVG(r,true);const el=$('dChart');
+  if(!DCH){el.innerHTML='<div class="mut" style="padding:24px 0;text-align:center">Pas assez de pesées sur cette période.</div>';$('dSum').innerHTML='';return}
+  el.innerHTML=DCH.svg;$('dInfo').innerHTML='<span class="mut">Touche la courbe pour voir le détail d\'une pesée.</span>';
+  const sv=$('dSvg'),pick=e=>{const R=sv.getBoundingClientRect(),sx=(e.clientX-R.left)/R.width*DCH.W;let best=null,bd=1e9;DCH.C.pts.forEach(p=>{const dd=Math.abs(DCH.x(p.d)-sx);if(dd<bd){bd=dd;best=p}});if(best)showPt(best)};
+  sv.addEventListener('pointerdown',e=>{pick(e);sv.setPointerCapture(e.pointerId)});sv.addEventListener('pointermove',e=>{if(e.buttons||e.pointerType==='touch')pick(e)});
+  const {tr,pts,from}=DCH.C,a=tr[0],b=tr[tr.length-1],dif=b.kg-a.kg;
+  let ec=0;for(let d=new Date(from);d<=parseD(today());d.setDate(d.getDate()+1))if(isEcart(dkey(d)))ec++;
+  $('dSum').innerHTML='<div>Début de période<br><b>'+fr(a.kg)+' kg</b> <span class="mut">· '+fmtD(a.d)+'</span></div><div>Aujourd\'hui<br><b>'+fr(b.kg)+' kg</b></div>'+
+    '<div>Évolution<br><b style="color:'+(dif<=0?'var(--green)':'var(--orange)')+'">'+(dif>0?'+':'')+fr(dif)+' kg</b></div><div>Pesées · écarts<br><b>'+pts.length+'</b> <span class="mut">·</span> <b style="color:var(--orange)">'+ec+'</b></div>';
+}
+function showPt(p){
+  const t=trendAt(p.d),xx=DCH.x(p.d),g=$('dGuide'),dt=$('dDot');
+  g.setAttribute('x1',xx);g.setAttribute('x2',xx);g.setAttribute('opacity','.5');dt.setAttribute('cx',xx);dt.setAttribute('cy',DCH.y(p.kg));dt.setAttribute('opacity','1');
+  $('dInfo').innerHTML='<b style="color:var(--gold2)">'+parseD(p.d).toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'})+'</b> · '+PH[phaseAt(p.d)].n+'<br>Pesée <b>'+fr(p.kg)+' kg</b>'+(t!=null?' · moyenne lissée <b>'+fr(t)+' kg</b>':'')+(isWater(p.d)?' · <span style="color:#7fb2ff">💧 eau probable</span>':'');
 }
 
 /* ---------- photos (stockées dans IndexedDB) ---------- */
@@ -1034,7 +1116,12 @@ const DB={db:null,
   all(){return this.tx('readonly',s=>s.getAll())},put(p){return this.tx('readwrite',s=>s.put(p))},del(id){return this.tx('readwrite',s=>s.delete(id))},clear(){return this.tx('readwrite',s=>s.clear())}
 };
 async function loadPhotos(){try{PHOTOS=(await DB.all()||[]).sort((a,b)=>a.d.localeCompare(b.d)||a.id.localeCompare(b.id))}catch(e){PHOTOS=[]}renderPhotos()}
+let phOpen=false;
+function togPhotos(o){phOpen=o===undefined?!phOpen:o;renderPhotos()}
 function renderPhotos(){
+  const tg=$('phTog');if(tg)tg.textContent=(phOpen?'📂 Photos ('+PHOTOS.length+') · fermer':'📁 Photos ('+PHOTOS.length+') ›');
+  $('phGrid').style.display=phOpen?'':'none';
+  if(!phOpen){$('phGrid').innerHTML='';return}
   $('phGrid').innerHTML=PHOTOS.length?PHOTOS.slice().reverse().map(p=>'<div><img src="'+p.src+'" alt="" onclick="photoMenu(\''+p.id+'\')"><small>'+fmtD(p.d)+'</small></div>').join(''):'<div class="mut" style="grid-column:1/-1">Aucune photo pour l\'instant.</div>';
 }
 function addPhoto(inp){
@@ -1045,7 +1132,7 @@ function addPhoto(inp){
     const c=document.createElement('canvas');c.width=Math.round(img.width*sc);c.height=Math.round(img.height*sc);
     c.getContext('2d').drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(url);
     const p={id:Date.now()+'-'+uid(),d:today(),src:c.toDataURL('image/jpeg',0.82)};
-    try{await DB.put(p);await loadPhotos();vib();toast('Photo ajoutée')}catch(e){toast('Photo non enregistrée : mémoire pleine ?')}
+    try{await DB.put(p);await loadPhotos();vib();toast('Photo ajoutée au dossier')}catch(e){toast('Photo non enregistrée : mémoire pleine ?')}
   };
   img.onerror=()=>toast('Image illisible');img.src=url;
 }
@@ -1261,7 +1348,6 @@ function applyPlan(){
   if(due.kg||due.cm){const cw=curWeight(),lc=S.waist[S.waist.length-1];S.goal={kg:due.kg||null,cm:due.cm||null,kgStart:due.kg?(cw||due.kg):null,cmStart:due.cm&&lc?lc.cm:null}}
   save();render();toast('Phase : '+PH[due.p].n+(due.kg||due.cm?' · objectif mis à jour':''));
 }
-let planSnooze=false;
 /* ---------- planning proposé (calé sur les saisons) ----------
    Repères annuels : sèche au 1er mars (≈16 semaines), entretien au 21 juin (sec l'été),
    prise de masse au 1er septembre (≈5 mois), entretien au 1er février (pause avant la sèche). */
@@ -1293,7 +1379,7 @@ function savePP(){
   S.plan=S.plan.filter(x=>x.start<=today()).concat(L.map(x=>({id:uid(),p:x.p,start:x.start})));
   save();dlgClose();render();$('planDet').open=true;toast('Planning enregistré');
 }
-function skipPlan(){planSnooze=true;render();toast('Je te le reproposerai à la prochaine ouverture')}
+function skipPlan(){S.planSnooze=today();save();render();toast('Je te le reproposerai demain')}
 function proposeTargets(){
   const C=computeTargets();
   if(!C){toast('Note d\'abord une pesée');return}
@@ -1343,11 +1429,12 @@ function importData(inp){const f=inp.files[0];if(!f)return;const r=new FileReade
 
 function dlgOpen(h){const d=$('dlg');d.innerHTML=h;if(!d.open)d.showModal();const f=document.activeElement;if(f&&f.type==='date')f.blur()}
 function dlgClose(){$('dlg').close()}
+$('dlg').addEventListener('close',()=>$('dlg').classList.remove('full'));
 $('dlg').addEventListener('close',()=>{stopScan();CTX=null});
 
 let lastDay=today();
 setInterval(()=>{if(today()!==lastDay){lastDay=today();render()}},60000);
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)render()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){if(phOpen)togPhotos(false)}else render()});
 document.addEventListener('dblclick',e=>e.preventDefault());
 buildHeroes();showTab(curTab,0);setRange(30);render();loadPhotos();autoAdjust();
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)autoAdjust()});

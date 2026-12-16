@@ -107,6 +107,7 @@ dialog.full{width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;margin:0
 .dtl{background:none;border:1px solid var(--line2);border-radius:10px;padding:5px 10px;font-size:13px;color:var(--gold2)}
 .dinfo{min-height:46px;margin-top:8px;padding:8px 12px;border-radius:12px;background:#1a1917;font-size:13px;line-height:1.45}
 .dsum{display:grid;grid-template-columns:1fr 1fr;gap:6px 14px;margin-top:12px;font-size:13px}.dsum b{color:var(--gold2);font-weight:600}
+.wkb{margin-top:12px;padding-top:10px;border-top:1px solid var(--line2);font-size:13px;color:var(--mut);line-height:1.5}.wkb b{color:var(--txt);font-weight:600}
 dialog::backdrop{background:rgba(0,0,0,.7)}
 .chk{display:flex;align-items:center;gap:10px;padding:7px 0}
 .chk input{width:auto}
@@ -180,6 +181,7 @@ video{width:100%;border-radius:14px;background:#000;max-height:46vh;object-fit:c
       <div class="bar"><div id="pBar"></div></div>
       <div class="row"><span class="mut">Calories</span><span><span id="kNow" class="num metal">0</span> <span class="mut">/ <span id="kTgt"></span> kcal</span></span></div>
       <div class="bar" style="margin-bottom:0"><div id="kBar"></div></div>
+      <div id="wkB" class="wkb"></div>
     </div>
     <div class="acts">
       <button class="act" onclick="openScanner()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2"/><path d="M8 8v8M11 8v8M14 8v8M17 8v8"/></svg>Scanner</button>
@@ -293,7 +295,7 @@ video{width:100%;border-radius:14px;background:#000;max-height:46vh;object-fit:c
         <div class="mut" style="margin:8px 0 6px">Le jour venu, l'appli te propose de basculer d'un tap.</div>
         <div class="list" id="planList"></div>
         <div class="grid2" style="margin-top:8px">
-          <div><label>Phase</label><select id="plP"><option value="seche">Sèche</option><option value="entretien">Entretien</option><option value="masse">Prise de masse</option></select></div>
+          <div><label>Phase</label><select id="plP"><option value="seche">Sèche</option><option value="entretien">Entretien</option><option value="masse">Construction</option></select></div>
           <div><label>À partir du</label><input type="date" id="plD"></div>
           <div><label>Poids visé (kg)</label><input type="number" inputmode="decimal" id="plK" placeholder="facultatif"></div>
           <div><label>Tour de taille visé (cm)</label><input type="number" inputmode="decimal" id="plC" placeholder="facultatif"></div>
@@ -313,7 +315,8 @@ video{width:100%;border-radius:14px;background:#000;max-height:46vh;object-fit:c
       <h2>Mes cibles</h2>
       <div id="targets"></div>
       <div class="row" style="padding:10px 0 2px"><span>Déficit de la sèche</span><select id="defSel" style="width:150px" onchange="setDeficit(this.value)"><option value="300">− 300 kcal</option><option value="400">− 400 kcal</option><option value="500">− 500 kcal</option><option value="600">− 600 kcal</option><option value="700">− 700 kcal</option></select></div>
-      <div class="mut" style="margin-bottom:4px">Si tu modifies l'Entretien à la main, la Sèche et la Prise de masse suivent.</div>
+      <div class="row" style="padding:6px 0 2px"><span>Surplus construction</span><select id="surSel" style="width:150px" onchange="setSurplus(this.value)"><option value="0">0 kcal</option><option value="100">+ 100 kcal</option><option value="150">+ 150 kcal</option><option value="200">+ 200 kcal</option><option value="250">+ 250 kcal</option><option value="350">+ 350 kcal</option></select></div>
+      <div class="mut" style="margin-bottom:4px">Si tu modifies l'Entretien à la main, la Sèche et la Construction suivent.</div>
       <div class="chk" style="margin-top:8px"><input type="checkbox" id="autoT" onchange="setAuto(this.checked)"><span>Ajuster mes cibles automatiquement chaque semaine</span></div>
       <div class="mut" id="autoInfo" style="margin-bottom:6px"></div>
       <button class="btn pri" style="width:100%;margin-top:8px" onclick="proposeTargets()">Proposer mes cibles</button>
@@ -343,7 +346,7 @@ video{width:100%;border-radius:14px;background:#000;max-height:46vh;object-fit:c
         <p><b style="color:var(--txt)">Entretien selon la formule.</b> On multiplie le métabolisme de base par ton niveau d'activité. C'est une estimation de départ, avec une marge d'environ 10 %.</p>
         <p><b style="color:var(--txt)">Entretien selon tes données.</b> L'appli regarde les 4 dernières semaines : la moyenne des calories notées et l'évolution de ton poids. Un kilo de graisse vaut environ 7 700 kcal : si tu perds du poids, tu as mangé sous ton entretien, et l'écart le révèle. Il faut au moins 21 jours notés et 8 pesées ; les jours sous 1 000 kcal sont ignorés car jugés incomplets.</p>
         <p><b style="color:var(--txt)">Ajustement progressif.</b> Pour ne pas réagir aux variations d'eau, ton entretien ne bouge que de 150 kcal au maximum par semaine, en partant de ta cible Entretien actuelle (même si tu l'as modifiée à la main).</p>
-        <p><b style="color:var(--txt)">Proposer mes cibles.</b> À partir de l'entretien (tes données si disponibles, sinon la formule) : sèche = entretien − ton déficit (500 kcal par défaut, réglable sous Mes cibles), prise de masse = entretien + 250 kcal. Protéines : avec ton % de gras, 2,5 g par kilo de masse sèche en sèche et 2,2 g en entretien et prise de masse ; sans, 2,1 g et 1,85 g par kilo de poids.</p>
+        <p><b style="color:var(--txt)">Proposer mes cibles.</b> À partir de l'entretien (tes données si disponibles, sinon la formule) : sèche = entretien − ton déficit (500 kcal par défaut, réglable sous Mes cibles), construction = entretien + ton surplus (200 kcal par défaut, réglable sous Mes cibles). Protéines : avec ton % de gras, 2,5 g par kilo de masse sèche en sèche et 2,2 g en entretien et construction ; sans, 2,1 g et 1,85 g par kilo de poids.</p>
         <p><b style="color:var(--txt)">Cibles automatiques.</b> Si l'option est activée, l'appli refait ce calcul une fois par semaine avec ta moyenne de poids, ton dernier % de gras et ton entretien réel quand il est disponible, et te prévient des nouvelles cibles.</p>
         <p><b style="color:var(--txt)">Calculer pour quelqu'un.</b> Même calcul pour un ami, sans rien enregistrer ni toucher à tes données.</p>
       </details>
@@ -382,7 +385,7 @@ video{width:100%;border-radius:14px;background:#000;max-height:46vh;object-fit:c
 <script>
 const KEY='sculptex-v1',TABKEY='sculptex-tab';
 const TABS=['today','foods','recipes','track','set'];
-const PH={seche:{n:'Sèche',c:'#5fd690'},entretien:{n:'Entretien',c:'#7fb2ff'},masse:{n:'Prise de masse',c:'#f5a04a'}};
+const PH={seche:{n:'Sèche',c:'#5fd690'},entretien:{n:'Entretien',c:'#7fb2ff'},masse:{n:'Construction',c:'#f5a04a'}};
 const ACT=[[1.2,'Sédentaire'],[1.375,'1 à 3 séances'],[1.55,'3 à 5 séances'],[1.725,'6 à 7 séances'],[1.9,'Métier physique']];
 const DAYN=['Dim','Lun','Mar','Mer','Jeu','Ven','Sam'];
 const $=id=>document.getElementById(id);
@@ -440,7 +443,7 @@ function autoTags(r){const k=+r.k||0,p=+r.p||0;if(!k)return[];
   if(r.cat==='sauce'){if(r.mode==='100g')return k<=100?['seche']:k>=250?['masse']:[];return k<=80?['seche']:k>=200?['masse']:[]}
   if(r.mode==='100g')return['masse'];const ratio=p/k*100,t=[];
   if(ratio>=7.5&&k<=650)t.push('seche');if(k>=650||ratio<6)t.push('masse');return t}
-const TAGC={seche:['Sèche','var(--green)'],masse:['Masse','var(--orange)']};
+const TAGC={seche:['Sèche','var(--green)'],masse:['Construction','var(--orange)']};
 const tagChips=r=>(r.tags||[]).length?'<div style="margin-top:5px">'+r.tags.map(t=>'<span class="rtg" style="border-color:'+TAGC[t][1]+';color:'+TAGC[t][1]+'">'+TAGC[t][0]+'</span>').join('')+'</div>':'';
 function guessCat(r,txt){const n=String(txt||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
   if(n){if(/sauce/.test(n))return'sauce';if(/petit|dej|matin|breakfast/.test(n))return'pdj';if(/base|accomp/.test(n))return'base';if(/plat|repas/.test(n))return'plat'}
@@ -471,6 +474,18 @@ function migrate(s){
     if(gs){gs.start='2027-02-15';if(gs.kg==null&&gs.cm==null){gs.kg=82;gs.cm=85}}else s.plan.push({id:rid(),p:'seche',start:'2027-02-15',kg:82,cm:85});
     s.planSnooze=null;
   }
+  if(s.surplus==null)s.surplus=200;
+  if(!s.v26){s.v26=1;s.plan=s.plan||[];
+    const rid=()=>Math.random().toString(36).slice(2,9);
+    if(!s.tHist&&s.targets)s.tHist=[{d:'2000-01-01',t:JSON.parse(JSON.stringify(s.targets))}];
+    if(!s.lastReal&&s.targets&&s.targets.entretien&&(s.weights||[]).length>=8)s.lastReal={d:'2026-12-16',tdee:s.targets.entretien.k};
+    if(s.targets&&s.targets.entretien&&s.targets.masse)s.targets.masse.k=Math.round((s.targets.entretien.k+s.surplus)/50)*50;
+    const gs=s.plan.find(x=>x.p==='seche'&&x.start==='2027-02-15');if(gs){gs.cm=85;if(gs.kg==null)gs.kg=82}
+    s.plan=s.plan.filter(x=>!((x.p==='entretien'&&x.start==='2027-06-21')||(x.p==='masse'&&x.start==='2027-09-01')));
+    if(!s.plan.some(x=>x.start>'2027-02-15'&&x.p==='entretien'))s.plan.push({id:rid(),p:'entretien',start:'2027-06-21',kg:null,cm:null});
+    if(!s.plan.some(x=>x.start>'2027-02-15'&&x.p==='masse'))s.plan.push({id:rid(),p:'masse',start:'2027-07-19',kg:null,cm:null});
+    if(s.longTerm)s.longTerm=s.longTerm.replace('Un cycle sèche / entretien / prise de masse par an','Sèche jusqu\'à ≈ 85 cm, 4 semaines d\'entretien, puis construction lente (+200 kcal, 200 à 400 g par mois) ; sèche courte seulement si le tour de taille dépasse ≈ 89 cm');
+  }
   if(!s.recipes)s.recipes=START_RECIPES.map(r=>({...r,id:uid()}));
   s.recipes.forEach(r=>{if(!r.cat)r.cat=guessCat(r);if(!Array.isArray(r.tags))r.tags=autoTags(r)});
   if(!s.plan)s.plan=[];
@@ -485,7 +500,7 @@ let S;
 try{S=JSON.parse(ls.get(KEY))}catch(e){}
 if(!S)S=defaults();
 S=migrate(S);
-const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast('Enregistrement impossible')}};
+const save=()=>{try{const H=S.tHist||(S.tHist=[]),js=JSON.stringify(S.targets),l=H[H.length-1];if(!l||JSON.stringify(l.t)!==js){if(l&&l.d===today())l.t=JSON.parse(js);else H.push({d:today(),t:JSON.parse(js)})}localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast('Enregistrement impossible')}};
 save();
 const cur=()=>S.phases[S.phases.length-1];
 
@@ -565,7 +580,8 @@ window.addEventListener('popstate',()=>{
 const daysBetween=(a,b)=>Math.round((parseD(b)-parseD(a))/864e5);
 function weeksIn(){return Math.floor(daysBetween(cur().start,today())/7)}
 /* écart = journée à plus de 30 % au-dessus de la cible ; les 3 pesées suivantes = eau probable */
-function isEcart(d){const t=dayTot(d),tg=S.targets[phaseAt(d)];return t.n>0&&tg&&t.k>tg.k*1.3}
+function tgtOn(d){const H=S.tHist||[];let T=null;for(const h of H)if(h.d<=d)T=h.t;return(T||S.targets)[phaseAt(d)]||S.targets[phaseAt(d)]}
+function isEcart(d){const t=dayTot(d),tg=tgtOn(d);return t.n>0&&tg&&t.k>tg.k*1.3}
 function isWater(d){const x=parseD(d);for(let i=1;i<=3;i++){if(isEcart(dkey(new Date(x.getFullYear(),x.getMonth(),x.getDate()-i))))return true}return false}
 /* moyenne lissée : les pesées récentes comptent un peu plus, les pesées « eau probable » sont écartées
    (ou comptent à moitié s'il ne reste pas au moins 2 autres pesées dans la période) */
@@ -581,6 +597,12 @@ function curWeight(){const a=avgBetween(7,0);if(a!=null)return a;const l=S.weigh
 function nWeights(f,t){const now=parseD(today());return S.weights.filter(w=>{const a=(now-parseD(w.d))/864e5;return a>=t&&a<f}).length}
 function trendWhy(){const first=S.weights.length?[...S.weights].sort((a,b)=>a.d.localeCompare(b.d))[0].d:null;if(!first||daysBetween(first,today())<7)return'après 2 semaines';if(nWeights(7,0)<2||nWeights(14,7)<2)return'pas assez de pesées';return null}
 function trend(){if(trendWhy())return null;const a=avgBetween(7,0),b=avgBetween(14,7);return(a==null||b==null)?null:(a-b)/b*100}
+function trend4(){const now=parseD(today()),ws=S.weights.filter(w=>{const a=(now-parseD(w.d))/864e5;return a>=0&&a<28});
+  if(ws.length<6||daysBetween(ws.map(w=>w.d).sort()[0],today())<21)return null;
+  const sl=slopeOf(ws.map(w=>({d:w.d,val:w.kg,wt:isWater(w.d)?0.4:1})).sort((a,b)=>a.d.localeCompare(b.d)));return sl==null?null:sl*30*1000}
+function trend4Msg(g){const p=cur().p;if(g==null)return{txt:'après 4 semaines de pesées',c:'var(--mut)'};
+  if(p==='masse'){if(g>450)return{txt:'trop rapide',c:'var(--orange)'};if(g>=100)return{txt:'bon rythme',c:'var(--green)'};return{txt:'trop lent',c:'var(--orange)'}}
+  return Math.abs(g)<=300?{txt:'stable',c:'var(--green)'}:{txt:'ça bouge',c:'var(--orange)'}}
 function trendMsg(t){
   if(t==null)return{txt:trendWhy()||'après 2 semaines',c:'var(--mut)'};
   const p=cur().p;
@@ -605,14 +627,15 @@ function protTargets(){
 }
 function computeTargets(){
   const F=tdeeFormula(),R=tdeeReal(),pr=protTargets();if(!F||!pr)return null;
-  const raw=R.ok?R.tdee:F.tdee,ref=S.targets&&S.targets.entretien&&S.targets.entretien.k,base=ref>0?Math.min(ref+150,Math.max(ref-150,raw)):raw;
-  return{base,raw,src:R.ok?'tes données':'la formule',N:{seche:{p:pr.seche,k:r50(base-(S.deficit||500))},entretien:{p:pr.entretien,k:r50(base)},masse:{p:pr.masse,k:r50(base+250)}}};
+  const ref=S.targets&&S.targets.entretien&&S.targets.entretien.k,hold=!R.ok&&S.lastReal&&ref>0;
+  const raw=R.ok?R.tdee:hold?ref:F.tdee,base=ref>0?Math.min(ref+150,Math.max(ref-150,raw)):raw;
+  return{base,raw,real:R.ok?R.tdee:null,src:R.ok?'tes données':hold?'tes dernières données (gardées)':'la formule',N:{seche:{p:pr.seche,k:r50(base-(S.deficit||500))},entretien:{p:pr.entretien,k:r50(base)},masse:{p:pr.masse,k:r50(base+(S.surplus??200))}}};
 }
 function autoAdjust(){
   if(!S.auto)return;
   if(S.autoLast&&daysBetween(S.autoLast,today())<7)return;
   const C=computeTargets();if(!C)return;
-  S.autoLast=today();
+  S.autoLast=today();if(C.real)S.lastReal={d:today(),tdee:Math.round(C.real)};
   const changed=Object.keys(PH).some(k=>S.targets[k].p!==C.N[k].p||S.targets[k].k!==C.N[k].k);
   S.targets=C.N;save();render();
   if(changed){const t=S.targets[cur().p];setTimeout(()=>toast('Cibles ajustées : '+frInt(t.k)+' kcal · '+t.p+' g'),400)}
@@ -629,6 +652,16 @@ function tdeeReal(){
   return{ok:true,tdee:avg-sl*7700,days:kc.length};
 }
 
+/* ---------- budget de la semaine (lundi → dimanche) ---------- */
+function renderWeek(){
+  const el=$('wkB');if(!el)return;const now=parseD(today()),dow=(now.getDay()+6)%7;
+  let bud=0,used=0,miss=0;
+  for(let i=0;i<7;i++){const d=dkey(new Date(now.getFullYear(),now.getMonth(),now.getDate()-dow+i)),tg=i<=dow?tgtOn(d):S.targets[cur().p];bud+=tg.k;
+    if(i<dow){const t=dayTot(d);if(t.n)used+=t.k;else{used+=tg.k;miss++}}}
+  const left=bud-used,dl=7-dow,per=left/dl,tk=S.targets[cur().p].k,c=per<tk-250?'var(--orange)':per>tk+250?'var(--green)':'var(--txt)';
+  el.innerHTML='Semaine : il te reste <b>'+frInt(Math.round(left/10)*10)+' kcal</b> jusqu\'à dimanche, soit <b style="color:'+c+'">≈ '+frInt(Math.round(per/10)*10)+' / jour</b>'+(dl>1?' sur '+dl+' jours':' aujourd\'hui')+'.'+(miss?' <span style="font-size:12px">('+miss+' jour'+(miss>1?'s':'')+' non noté'+(miss>1?'s':'')+' compté'+(miss>1?'s':'')+' à la cible)</span>':'');
+}
+
 /* ---------- rendu ---------- */
 function render(){
   if($('recList'))renderRecipes();
@@ -643,7 +676,9 @@ function render(){
   const due=S.plan.filter(x=>x.start<=today()).sort((a,b)=>b.start.localeCompare(a.start))[0];
   if(due&&due.p!==ph.p&&S.planSnooze!==today())al.push(['info','Ton planning prévoit de passer en '+PH[due.p].n.toLowerCase()+' depuis le '+fmtD(due.start)+'<br><button class="btn pri" onclick="applyPlan()">Passer en '+PH[due.p].n.toLowerCase()+'</button> <button class="btn" onclick="skipPlan()">Plus tard</button>']);
   if(ph.p==='seche'&&w>=16)al.push(['warn','Ta sèche dure depuis '+w+' semaines. Pense à une pause de 2 à 4 semaines à l\'entretien.']);
-  if(ph.p==='masse'&&w>=26)al.push(['warn','Prise de masse depuis '+w+' semaines. Surveille ton tour de taille et prépare ta sèche.']);
+  {const lc=S.waist[S.waist.length-1];
+   if(ph.p==='masse'&&lc&&lc.cm>89)al.push(['warn','Tour de taille à '+fr(lc.cm)+' cm, au-dessus de 89 cm. Envisage une sèche courte.']);
+   if(ph.p==='seche'&&S.goal&&S.goal.cm&&lc&&lc.cm<=S.goal.cm&&lc.d>=ph.start)al.push(S.plan.some(x=>x.p==='seche'&&x.start>today())?['info','Objectif tour de taille atteint ('+fr(lc.cm)+' cm). Garde le cap jusqu\'à ta prochaine étape.']:['info','Objectif tour de taille atteint ('+fr(lc.cm)+' cm). Tu peux finir ta sèche : 4 semaines d\'entretien, puis construction.<br><button class="btn pri" onclick="endCut()">Passer en entretien</button>'])}
   if(ph.p==='entretien'&&w>=8&&!nextPlan)al.push(['warn','Entretien depuis '+w+' semaines. Il est peut-être temps de programmer ta prochaine phase.']);
   if(S.days.includes(new Date().getDay())&&!S.weights.some(x=>x.d===today()))al.push(['info','Jour de pesée aujourd\'hui. Le matin, à jeun.']);
   const lastC=S.waist[S.waist.length-1];
@@ -659,14 +694,17 @@ function render(){
   $('pTgt').textContent=tg.p;$('kTgt').textContent=frInt(tg.k);
   const pb=$('pBar');pb.style.width=Math.min(100,p/tg.p*100)+'%';pb.style.background='linear-gradient(90deg,#9a6a26,#f0cd85 70%,#fff1c9)';
   const kb=$('kBar');kb.style.width=Math.min(100,k/tg.k*100)+'%';kb.style.background=k>tg.k?'var(--red)':'linear-gradient(90deg,#8a4f16,#e3964a 70%,#ffd09a)';
+  renderWeek();
   renderQuick();
   renderMeals(L);
 
   /* suivi */
   const a7=avgBetween(7,0),t=trend(),tm=trendMsg(t);
   $('wAvg').textContent=a7!=null?fr(a7):'–';
-  $('wTr').textContent=t!=null?(t>0?'+':'')+fr(t,1)+'%':'–';
-  $('wTrTxt').textContent=t!=null?'/ sem · '+tm.txt:'tendance '+tm.txt;$('wTrTxt').style.color=tm.c;
+  if(ph.p==='seche'){$('wTr').textContent=t!=null?(t>0?'+':'')+fr(t,1)+'%':'–';
+  $('wTrTxt').textContent=t!=null?'/ sem · '+tm.txt:'tendance '+tm.txt;$('wTrTxt').style.color=tm.c}
+  else{const g=trend4(),gm=trend4Msg(g);$('wTr').textContent=g!=null?(g>0?'+':'')+frInt(Math.round(g/10)*10)+' g':'–';
+  $('wTrTxt').textContent=g!=null?'/ mois · '+gm.txt:'tendance '+gm.txt;$('wTrTxt').style.color=gm.c}
   if(lastC){$('cLast').textContent=fr(lastC.cm,lastC.cm%1?1:0);const prev=S.waist.filter(x=>daysBetween(x.d,lastC.d)>=25).pop();$('cDiff').textContent=prev?'cm · '+((lastC.cm-prev.cm>0?'+':'')+fr(lastC.cm-prev.cm))+' en 1 mois':'cm · taille'}
   else{$('cLast').textContent='–';$('cDiff').textContent='cm · taille'}
   renderGoal();drawChart();renderDays();
@@ -700,6 +738,7 @@ function render(){
   $('tdeeRinfo').textContent=R.ok?'sur '+R.days+' jours notés':'Disponible après '+Math.max(0,21-R.days)+' j notés et '+Math.max(0,8-R.ws)+' pesées de plus';
   $('targets').innerHTML=Object.keys(PH).map(k=>'<button class="tgt'+(k===ph.p?' cur':'')+'" onclick="editTarget(\''+k+'\')"><span class="tn" style="color:'+PH[k].c+'">'+PH[k].n+(k===ph.p?'<span class="bdg">en cours</span>':'')+'</span><span class="tv">'+S.targets[k].p+' g · '+frInt(S.targets[k].k)+' kcal</span><span style="color:var(--gold)">›</span></button>').join('');
   if($('defSel'))$('defSel').value=String(S.deficit||500);
+  if($('surSel'))$('surSel').value=String(S.surplus??200);
   if($('ltTxt'))$('ltTxt').textContent=S.longTerm||'Aucun objectif long terme pour l\'instant.';
   $('bkInfo').textContent=S.lastBackup?'Dernière sauvegarde : '+parseD(S.lastBackup).toLocaleDateString('fr-FR',{day:'numeric',month:'long',year:'numeric'})+'.':'Aucune sauvegarde pour l\'instant.';
   if($('hoursSet'))renderHours();
@@ -807,7 +846,7 @@ function linesOf(t){return String(t||'').split(/\n/).map(x=>x.replace(/^\s*(?:[-
 function editRecipe(id,pre){window._preT=!!(pre&&Array.isArray(pre.tags));const r=pre||(S.recipes||[]).find(x=>x.id===id)||{name:'',mode:'portion',p:'',k:'',ing:[],steps:[]};
   dlgOpen('<h2>'+(id?'Modifier la recette':pre?'Vérifier la recette':'Nouvelle recette')+'</h2><label>Nom</label><input id="reN" value="'+esc(r.name)+'" placeholder="Tortilla pommes de terre-œufs">'+
    '<label>Catégorie</label><select id="reC">'+RCAT.map(c=>'<option value="'+c[0]+'"'+((r.cat||guessCat(r))===c[0]?' selected':'')+'>'+c[2]+'</option>').join('')+'</select>'+
-   '<label>Phases conseillées</label><div class="chk"><input type="checkbox" id="reTS"'+((r.tags||[]).includes('seche')?' checked':'')+'><span style="color:var(--green)">Sèche</span></div><div class="chk"><input type="checkbox" id="reTM"'+((r.tags||[]).includes('masse')?' checked':'')+'><span style="color:var(--orange)">Prise de masse</span></div>'+(id||pre?'':'<div class="mut">Sans case cochée, l\'appli choisit d\'après les macros.</div>')+
+   '<label>Phases conseillées</label><div class="chk"><input type="checkbox" id="reTS"'+((r.tags||[]).includes('seche')?' checked':'')+'><span style="color:var(--green)">Sèche</span></div><div class="chk"><input type="checkbox" id="reTM"'+((r.tags||[]).includes('masse')?' checked':'')+'><span style="color:var(--orange)">Construction</span></div>'+(id||pre?'':'<div class="mut">Sans case cochée, l\'appli choisit d\'après les macros.</div>')+
    '<label>Valeurs</label><select id="reM" onchange="$(\'reTB\').style.display=this.value===\'100g\'?\'\':\'none\'"><option value="portion"'+(r.mode!=='100g'?' selected':'')+'>Pour une portion</option><option value="100g"'+(r.mode==='100g'?' selected':'')+'>Pour 100 g</option></select>'+
    '<div class="grid2"><div><label>Protéines (g)</label><input id="reP" type="number" inputmode="decimal" value="'+(r.p??'')+'"></div><div><label>Calories</label><input id="reK" type="number" inputmode="decimal" value="'+(r.k??'')+'"></div></div>'+
    '<div id="reTB" style="'+(r.mode==='100g'?'':'display:none')+'"><label>Poids total cuit (g, facultatif)</label><input id="reT" type="number" inputmode="decimal" value="'+(r.total||'')+'"></div>'+
@@ -838,7 +877,7 @@ function parseRecipes(txt){
     lines.forEach(L=>{const l=L.replace(/\*\*/g,'').trim();if(!l)return;const n=N(l);
       if(/^macros?\s*:/.test(n)){const k=/([\d.,]+)\s*kcal/.exec(n),p=/([\d.,]+)\s*g\s*(?:de\s*)?(?:p\b|prot)/.exec(n),t=/total[^\d]*([\d\s.,]+)\s*g/.exec(n);
         if(k)r.k=num(k[1]);if(p)r.p=num(p[1]);if(/100\s*g/.test(n))r.mode='100g';if(t)r.total=num(t[1].replace(/\s/g,''));sec=null;return}
-      if(/^phases?\s*:/.test(n)){const t=n.split(':').slice(1).join(':');r.tags=[...(/sec/.test(t)?['seche']:[]),...(/mass/.test(t)?['masse']:[])];sec=null;return}
+      if(/^phases?\s*:/.test(n)){const t=n.split(':').slice(1).join(':');r.tags=[...(/sec/.test(t)?['seche']:[]),...(/mass|constr/.test(t)?['masse']:[])];sec=null;return}
       if(/^categorie\s*:/.test(n)){r.cat=guessCat(r,n.split(':').slice(1).join(':'));sec=null;return}
       if(/^ingredients?\s*:?$/.test(n)||/^ingredients?\s*:/.test(n)){sec='ing';const rest=l.split(':').slice(1).join(':').trim();if(rest)r.ing.push(...rest.split(/,\s*/));return}
       if(/^(etapes?|preparation)\s*:?/.test(n)){sec='steps';return}
@@ -888,7 +927,7 @@ function delGrp(){const g=grp(window._gi);if(!g)return;g.ts.forEach(t=>removeByT
 let weeksShown=4;const openWeeks=new Set();
 function toggleWeek(m){openWeeks.has(m)?openWeeks.delete(m):openWeeks.add(m);renderDays()}
 function dayTot(d){const L=S.log[d]||[];return{p:L.reduce((a,e)=>a+e.p,0),k:L.reduce((a,e)=>a+e.k,0),n:L.length}}
-function dayStatus(d,t){const tg=S.targets[phaseAt(d)];if(t.k>tg.k*1.3)return'var(--orange)';const okP=t.p>=tg.p*0.9,okK=t.k<=tg.k*1.1&&t.k>=tg.k*0.8;return okP&&okK?'var(--green)':(okP||okK)?'var(--gold)':'var(--orange)'}
+function dayStatus(d,t){const tg=tgtOn(d);if(t.k>tg.k*1.3)return'var(--orange)';const okP=t.p>=tg.p*0.9,okK=t.k<=tg.k*1.1&&t.k>=tg.k*0.8;return okP&&okK?'var(--green)':(okP||okK)?'var(--gold)':'var(--orange)'}
 function renderDays(){
   const now=parseD(today()),past=[];
   for(let i=1;i<=7;i++){const d=dkey(new Date(now-i*864e5)),t=dayTot(d);if(t.n)past.push(t)}
@@ -931,7 +970,7 @@ function pickDay(){
   dlgOpen('<h2>Choisir un jour</h2><input type="date" id="pkD" max="'+today()+'" value="'+dkey(new Date(parseD(today())-864e5))+'"><div class="row" style="margin-top:14px"><button class="btn" onclick="dlgClose()">Annuler</button><button class="btn pri" onclick="if(v(\'pkD\')&&v(\'pkD\')<=today())openDay(v(\'pkD\'))">Ouvrir</button></div>');
 }
 function openDay(d){
-  VD=d;GD=[];CTX=null;const t=dayTot(d),tg=S.targets[phaseAt(d)];
+  VD=d;GD=[];CTX=null;const t=dayTot(d),tg=tgtOn(d);
   const title=d===today()?'Aujourd\'hui':fmtLong(parseD(d)).replace(/^./,x=>x.toUpperCase());
   dlgOpen('<h2>'+title+'</h2><div class="calc"><span>Protéines</span><b>'+fN(t.p)+' / '+tg.p+' g</b></div><div class="calc"><span>Calories</span><b>'+frInt(t.k)+' / '+frInt(tg.k)+' kcal</b></div>'+
     '<div style="margin-top:6px">'+mealsHTML(S.log[d]||[],d,true)+'</div><button class="btn pri" style="width:100%;margin-top:12px" onclick="VD=null;CTX=null;dlgClose();render()">Fermer</button>');
@@ -1086,7 +1125,7 @@ function openChart(){
   dlgOpen('<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><h2 style="margin:0">Évolution du poids</h2><button class="dtl" onclick="dlgClose()">Fermer</button></div>'+
     '<div class="seg" id="dSeg">'+[[30,'1 mois'],[90,'3 mois'],[365,'1 an'],[99999,'Tout']].map(([r,l])=>'<button data-dr="'+r+'" onclick="setDRange('+r+')">'+l+'</button>').join('')+'</div>'+
     '<div id="dChart" style="margin-top:10px"></div><div class="dinfo" id="dInfo"><span class="mut">Touche la courbe pour voir le détail d\'une pesée.</span></div><div class="dsum" id="dSum"></div>'+
-    '<div class="mut" style="margin-top:12px;font-size:12px;line-height:1.6"><span style="color:#f7dc9c">━</span> tendance (moyenne lissée) &nbsp; <span style="color:#e9c27a">●</span> pesée &nbsp; <span style="color:#7fb2ff">●</span> eau probable (3 jours après un écart)<br><span style="color:var(--green)">■</span> Sèche &nbsp; <span style="color:var(--blue)">■</span> Entretien &nbsp; <span style="color:var(--orange)">■</span> Prise de masse</div>');
+    '<div class="mut" style="margin-top:12px;font-size:12px;line-height:1.6"><span style="color:#f7dc9c">━</span> tendance (moyenne lissée) &nbsp; <span style="color:#e9c27a">●</span> pesée &nbsp; <span style="color:#7fb2ff">●</span> eau probable (3 jours après un écart)<br><span style="color:var(--green)">■</span> Sèche &nbsp; <span style="color:var(--blue)">■</span> Entretien &nbsp; <span style="color:var(--orange)">■</span> Construction</div>');
   $('dlg').classList.add('full');
   setDRange(DRANGE);
 }
@@ -1251,7 +1290,7 @@ function otherUpd(){
   const f=num(v('oF')),hasF=f>=3&&f<=60,L=hasF?w*(1-f/100):null;
   const b=bmrOf(w,h,a,s),t=b*x,pr=Math.round((hasF?L*2.2:w*(s==='f'?1.8:2))/5)*5;
   $('oRes').innerHTML=(hasF?'<div class="calc"><span>Masse sèche</span><b>'+fr(L)+' kg</b></div>':'')+'<div class="calc"><span>Métabolisme de base</span><b>'+frInt(b)+' kcal</b></div><div class="calc"><span>+ Activité</span><b>'+frInt(t-b)+' kcal</b></div><div class="calc tot"><span>= Entretien</span><b>'+frInt(r50(t))+' kcal</b></div>'+
-   '<div class="calc"><span style="color:'+PH.seche.c+'">Sèche</span><b>'+frInt(r50(t-500))+' kcal</b></div><div class="calc"><span style="color:'+PH.masse.c+'">Prise de masse</span><b>'+frInt(r50(t+250))+' kcal</b></div><div class="calc"><span>Protéines conseillées</span><b>≈ '+pr+' g / jour</b></div>';
+   '<div class="calc"><span style="color:'+PH.seche.c+'">Sèche</span><b>'+frInt(r50(t-500))+' kcal</b></div><div class="calc"><span style="color:'+PH.masse.c+'">Construction</span><b>'+frInt(r50(t+(S.surplus??200)))+' kcal</b></div><div class="calc"><span>Protéines conseillées</span><b>≈ '+pr+' g / jour</b></div>';
 }
 
 /* ---------- actions ---------- */
@@ -1318,9 +1357,10 @@ function editTarget(k){
    '<div id="tgErr" style="color:var(--red);font-size:13px;margin-top:6px"></div><div class="row" style="margin-top:14px"><button class="btn" onclick="dlgClose()">Annuler</button><button class="btn pri" onclick="saveTarget(\''+k+'\')">Enregistrer</button></div>');
 }
 function saveTarget(k){const p=Math.round(num(v('tgP'))),kc=Math.round(num(v('tgK')));if(!(p>0&&kc>0)){err('tgErr','Valeurs invalides');return}S.targets[k]={p,k:kc};if(k==='entretien')followEnt();save();dlgClose();render();toast('Cible mise à jour')}
-function followEnt(){const e=S.targets.entretien.k;S.targets.seche.k=r50(e-(S.deficit||500));S.targets.masse.k=r50(e+250)}
+function followEnt(){const e=S.targets.entretien.k;S.targets.seche.k=r50(e-(S.deficit||500));S.targets.masse.k=r50(e+(S.surplus??200))}
 function editLT(){dlgOpen('<h2>Mon objectif long terme</h2><textarea id="ltT" style="min-height:240px">'+esc(S.longTerm||'')+'</textarea><div class="row" style="margin-top:14px"><button class="btn" onclick="dlgClose()">Annuler</button><button class="btn pri" onclick="S.longTerm=v(\'ltT\').trim();save();dlgClose();render();toast(\'Objectif enregistré\')">Enregistrer</button></div>')}
 function setDeficit(val){const d=Math.round(num(val));if(!(d>=200&&d<=800))return;S.deficit=d;S.targets.seche.k=r50(S.targets.entretien.k-d);save();render();toast('Sèche : '+frInt(S.targets.seche.k)+' kcal')}
+function setSurplus(val){const d=Math.round(num(val));if(!(d>=0&&d<=500))return;S.surplus=d;S.targets.masse.k=r50(S.targets.entretien.k+d);save();render();toast('Construction : '+frInt(S.targets.masse.k)+' kcal')}
 function setTgt(ph,key,val){const n=Math.round(num(val));if(n>0){S.targets[ph][key]=n;save();render()}}
 const hh=x=>String(Math.floor(x)).padStart(2,'0')+':'+(x%1?'30':'00');
 function renderHours(){const H=S.hours;$('hoursSet').innerHTML=[['pdj','Petit-déj jusqu\'à'],['dej','Déjeuner jusqu\'à'],['col','Collation jusqu\'à']].map(([k,l])=>'<div class="row" style="padding:6px 0"><span>'+l+'</span><input type="time" step="1800" value="'+hh(H[k])+'" style="width:136px" onchange="setHour(\''+k+'\',this.value)"></div>').join('')+'<div class="mut" style="margin-top:4px">Dîner : après '+hh(H.col).replace(':','h')+'</div>'}
@@ -1342,9 +1382,18 @@ function editPlan(id){const x=S.plan.find(y=>y.id===id);if(!x)return;
    '<div class="row" style="margin-top:14px"><button class="btn danger" onclick="if(confirm(\'Supprimer cette étape ?\')){delPlan(\''+id+'\');dlgClose()}">Supprimer</button><button class="btn pri" onclick="savePlanT(\''+id+'\')">Enregistrer</button></div>')}
 function savePlanT(id){const x=S.plan.find(y=>y.id===id);if(!x)return;const kg=num(v('epK')),cm=num(v('epC'));x.kg=kg>30?kg:null;x.cm=cm>40?cm:null;save();dlgClose();render();toast('Étape mise à jour')}
 function delPlan(id){S.plan=S.plan.filter(x=>x.id!==id);save();render()}
+function endCut(){
+  if(!confirm('Passer en entretien aujourd\'hui ? La construction sera programmée dans 4 semaines.'))return;
+  switchPhase('entretien');const t=new Date(parseD(today()).getTime()+28*864e5),d4=dkey(t);
+  const cons=S.plan.filter(x=>x.p==='masse'&&x.start>today()).sort((a,b)=>a.start.localeCompare(b.start))[0];
+  S.plan=S.plan.filter(x=>!(x.start>today()&&(!cons||x.start<cons.start)));
+  if(cons){if(cons.start>d4)cons.start=d4}else S.plan.push({id:uid(),p:'masse',start:d4,kg:null,cm:null});
+  save();render();toast('Entretien · construction le '+fmtD(cons?cons.start:d4));
+}
 function applyPlan(){
   const due=S.plan.filter(x=>x.start<=today()).sort((a,b)=>b.start.localeCompare(a.start))[0];if(!due)return;
   switchPhase(due.p);S.plan=S.plan.filter(x=>x.start>today());
+  if(due.p==='masse'&&!due.kg&&!due.cm)S.goal=null;
   if(due.kg||due.cm){const cw=curWeight(),lc=S.waist[S.waist.length-1];S.goal={kg:due.kg||null,cm:due.cm||null,kgStart:due.kg?(cw||due.kg):null,cmStart:due.cm&&lc?lc.cm:null}}
   save();render();toast('Phase : '+PH[due.p].n+(due.kg||due.cm?' · objectif mis à jour':''));
 }
@@ -1365,8 +1414,8 @@ function proposePlan(){
   PP=out;showPP();
 }
 function showPP(){
-  const durs={seche:'16 semaines max',entretien:'pause, poids stable',masse:'4 à 6 mois'};
-  dlgOpen('<h2>Planning proposé</h2><div class="mut">Calé sur les saisons : sec l\'été, prise de masse l\'automne. Modifie une date ou retire une étape, puis valide.</div>'+
+  const durs={seche:'16 semaines max',entretien:'pause, poids stable',masse:'sans date de fin'};
+  dlgOpen('<h2>Planning proposé</h2><div class="mut">Calé sur les saisons : sec l\'été, construction l\'automne. Modifie une date ou retire une étape, puis valide.</div>'+
     '<div class="list" style="margin-top:8px">'+PP.map((x,i)=>'<div><span style="flex:1;min-width:0"><span style="color:'+PH[x.p].c+';font-family:var(--serif);font-weight:700">'+PH[x.p].n+'</span><br><span class="mut" style="font-size:12px">'+durs[x.p]+'</span></span><input type="date" value="'+x.start+'" min="'+dkey(new Date(parseD(today()).getTime()+864e5))+'" style="width:auto;max-width:150px;padding:8px" onchange="PP['+i+'].start=this.value"><button class="x" onclick="PP.splice('+i+',1);showPP()">×</button></div>').join('')+'</div>'+
     (S.plan.some(x=>x.start>today())?'<div class="mut" style="margin-top:8px">Les étapes déjà programmées seront remplacées.</div>':'')+
     '<div id="ppErr" style="color:var(--red);font-size:13px;margin-top:6px"></div><div class="row" style="margin-top:14px"><button class="btn" onclick="dlgClose()">Annuler</button><button class="btn pri" onclick="savePP()">Valider</button></div>');

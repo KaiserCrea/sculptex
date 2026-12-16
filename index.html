@@ -367,6 +367,12 @@ video{width:100%;border-radius:14px;background:#000;max-height:46vh;object-fit:c
       </div>
       <input type="file" id="imp" accept="application/json" style="display:none" onchange="importData(this)">
     </div>
+    <div class="card">
+      <h2>Synchronisation</h2>
+      <div class="mut" style="margin-bottom:10px">Échange avec Fitness (KaiserCrea Sync V1), sur ce téléphone, sans connexion. Sculptex partage seulement : pesées, tour de taille, phase, calories et protéines du jour, maintien.</div>
+      <div id="syncBox"></div>
+      <button class="btn" style="width:100%;margin-top:12px" onclick="syncNow()">Synchroniser maintenant</button>
+    </div>
   </div>
 </section>
 </main>
@@ -486,6 +492,7 @@ function migrate(s){
     if(!s.plan.some(x=>x.start>'2027-02-15'&&x.p==='masse'))s.plan.push({id:rid(),p:'masse',start:'2027-07-19',kg:null,cm:null});
     if(s.longTerm)s.longTerm=s.longTerm.replace('Un cycle sèche / entretien / prise de masse par an','Sèche jusqu\'à ≈ 85 cm, 4 semaines d\'entretien, puis construction lente (+200 kcal, 200 à 400 g par mois) ; sèche courte seulement si le tour de taille dépasse ≈ 89 cm');
   }
+  if(!s.sync)s.sync={revs:{},energy:{}};if(!s.sync.revs)s.sync.revs={};if(!s.sync.energy)s.sync.energy={};
   if(!s.recipes)s.recipes=START_RECIPES.map(r=>({...r,id:uid()}));
   s.recipes.forEach(r=>{if(!r.cat)r.cat=guessCat(r);if(!Array.isArray(r.tags))r.tags=autoTags(r)});
   if(!s.plan)s.plan=[];
@@ -500,7 +507,7 @@ let S;
 try{S=JSON.parse(ls.get(KEY))}catch(e){}
 if(!S)S=defaults();
 S=migrate(S);
-const save=()=>{try{const H=S.tHist||(S.tHist=[]),js=JSON.stringify(S.targets),l=H[H.length-1];if(!l||JSON.stringify(l.t)!==js){if(l&&l.d===today())l.t=JSON.parse(js);else H.push({d:today(),t:JSON.parse(js)})}localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast('Enregistrement impossible')}};
+const save=()=>{try{const H=S.tHist||(S.tHist=[]),js=JSON.stringify(S.targets),l=H[H.length-1];if(!l||JSON.stringify(l.t)!==js){if(l&&l.d===today())l.t=JSON.parse(js);else H.push({d:today(),t:JSON.parse(js)})}localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast('Enregistrement impossible')}kcSoon()};
 save();
 const cur=()=>S.phases[S.phases.length-1];
 
@@ -652,6 +659,76 @@ function tdeeReal(){
   return{ok:true,tdee:avg-sl*7700,days:kc.length};
 }
 
+/* ---------- KaiserCrea Sync V1 ----------
+   Sculptex publie ses enregistrements dans "kc-sync:sculptex" et lit "kc-sync:fitness".
+   Les données reçues restent à part ("kc-sync-in:sculptex"), jamais mélangées aux données de l'appli. */
+const KC={schema:'kaisercrea.sync',version:1,src:'sculptex',outKey:'kc-sync:sculptex',inKey:'kc-sync:fitness',store:'kc-sync-in:sculptex',devKey:'kc-sync-device:sculptex',
+  fitTypes:['session','performance','recovery','measure','cycle','attendance']};
+function kcDevice(){let d=null;try{d=localStorage.getItem(KC.devKey)}catch(e){}if(!d){d=(crypto.randomUUID?crypto.randomUUID():'d'+Date.now().toString(36)+uid()+uid());try{localStorage.setItem(KC.devKey,d)}catch(e){}}return d}
+const kcPhase=p=>p==='masse'?'construction':p;
+const kcR=(x,n)=>x==null?null:Math.round(x*Math.pow(10,n))/Math.pow(10,n);
+function kcMonday(dk){const x=parseD(dk),w=(x.getDay()+6)%7;return dkey(new Date(x.getFullYear(),x.getMonth(),x.getDate()-w))}
+/* état actuel de Sculptex → enregistrements (sans métadonnées) */
+function kcBuild(){
+  const R=[];
+  const byD={};S.weights.forEach(w=>byD[w.d]=w);
+  Object.values(byD).forEach(w=>{const t=trendAt(w.d);R.push({id:'sculptex:weight:'+w.d,type:'weight',date:w.d,data:{kg:w.kg,water_probable:isWater(w.d),trend_kg:kcR(t,2)}})});
+  const byC={};S.waist.forEach(c=>byC[c.d]=c);
+  Object.values(byC).forEach(c=>R.push({id:'sculptex:waist:'+c.d,type:'waist',date:c.d,data:{cm:c.cm}}));
+  S.phases.forEach(p=>R.push({id:'sculptex:phase:'+p.start,type:'phase',date:p.start,data:{phase:kcPhase(p.p),start:p.start}}));
+  Object.keys(S.log).forEach(d=>{const t=dayTot(d);if(!t.n)return;const tg=tgtOn(d);
+    R.push({id:'sculptex:nutrition:'+d,type:'nutrition',date:d,data:{kcal:Math.round(t.k),protein_g:Math.round(t.p),target_kcal:tg.k,target_protein_g:tg.p,ecart:isEcart(d),logged:true}})});
+  /* énergie : la semaine en cours est recalculée, les semaines passées sont conservées telles quelles */
+  const sy=S.sync,mon=kcMonday(today()),R0=tdeeReal(),ph=cur().p;
+  sy.energy[mon]={maintenance_kcal:S.targets.entretien.k,source:R0.ok?'donnees':'formule',surplus_or_deficit_kcal:S.targets[ph].k-S.targets.entretien.k};
+  Object.keys(sy.energy).forEach(m=>R.push({id:'sculptex:energy:'+m,type:'energy',date:m,data:sy.energy[m]}));
+  return R;
+}
+/* compare avec les versions déjà publiées : rev +1 seulement si la donnée change ; disparu → suppression logique */
+function kcSync(){
+  try{
+    const sy=S.sync,dev=kcDevice(),now=new Date().toISOString(),cur0=kcBuild(),seen={},out=[];
+    cur0.forEach(r=>{seen[r.id]=1;const h=JSON.stringify(r.data),m=sy.revs[r.id];
+      if(!m||m.h!==h||m.del)sy.revs[r.id]={h,rev:(m?m.rev:0)+1,u:now,dev,type:r.type,date:r.date,del:false};
+      const M=sy.revs[r.id];out.push({id:r.id,type:r.type,date:r.date,updated_at:M.u,rev:M.rev,device_id:M.dev,deleted:false,data:r.data})});
+    Object.keys(sy.revs).forEach(id=>{if(seen[id])return;const m=sy.revs[id];
+      if(!m.del)sy.revs[id]={h:'',rev:m.rev+1,u:now,dev,type:m.type,date:m.date,del:true};
+      const M=sy.revs[id];out.push({id,type:M.type,date:M.date,updated_at:M.u,rev:M.rev,device_id:M.dev,deleted:true,data:null})});
+    const env={schema:KC.schema,version:KC.version,source:KC.src,device_id:dev,generated_at:now,records:out};
+    localStorage.setItem(KC.outKey,JSON.stringify(env));sy.lastOut=now;sy.nOut=out.length;
+  }catch(e){S.sync.err='Envoi : '+e.message}
+  kcRead();
+}
+var kcT=null;function kcSoon(){clearTimeout(kcT);kcT=setTimeout(()=>{kcSync();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}if(curTab==='set')renderSync()},1200)}
+/* départage commun : rev, puis updated_at, puis device_id */
+function kcNewer(a,b){if(!b)return true;if(a.rev!==b.rev)return a.rev>b.rev;if(a.updated_at!==b.updated_at)return a.updated_at>b.updated_at;return String(a.device_id)>String(b.device_id)}
+function kcValid(r){return r&&typeof r==='object'&&typeof r.id==='string'&&r.id.indexOf('fitness:'+r.type+':')===0&&KC.fitTypes.includes(r.type)&&
+  /^\d{4}-\d{2}-\d{2}$/.test(r.date||'')&&Number.isInteger(r.rev)&&r.rev>=1&&typeof r.updated_at==='string'&&typeof r.device_id==='string'&&typeof r.deleted==='boolean'&&(r.deleted||(r.data&&typeof r.data==='object'))}
+function kcRead(){
+  const sy=S.sync;let raw=null;try{raw=localStorage.getItem(KC.inKey)}catch(e){}
+  if(!raw){sy.inSeen=false;return}
+  let env;try{env=JSON.parse(raw)}catch(e){sy.inErr='Boîte Fitness illisible';return}
+  if(!env||env.schema!==KC.schema||env.source!=='fitness'||!Array.isArray(env.records)){sy.inErr='Format Fitness non reconnu';return}
+  if(env.version!==1){sy.inErr='Version '+env.version+' non prise en charge';return}
+  let store={};try{store=JSON.parse(localStorage.getItem(KC.store)||'{}')}catch(e){}
+  let ok=0,bad=0,upd=0;
+  env.records.forEach(r=>{if(!kcValid(r)){bad++;return}ok++;if(kcNewer(r,store[r.id])){store[r.id]=r;upd++}});
+  try{localStorage.setItem(KC.store,JSON.stringify(store))}catch(e){sy.inErr='Stockage plein';return}
+  sy.inSeen=true;sy.inErr=bad?bad+' enregistrement'+(bad>1?'s':'')+' ignoré'+(bad>1?'s':'')+' (format invalide)':null;
+  sy.lastIn=new Date().toISOString();sy.inGen=env.generated_at||null;sy.nIn=Object.values(store).filter(x=>!x.deleted).length;sy.inUpd=upd;
+}
+/* lecture seule des données Fitness reçues, pour plus tard (carte Entraînement, analyses) */
+function kcInbox(type){let st={};try{st=JSON.parse(localStorage.getItem(KC.store)||'{}')}catch(e){}return Object.values(st).filter(r=>!r.deleted&&(!type||r.type===type))}
+function renderSync(){
+  const el=$('syncBox');if(!el)return;const sy=S.sync,hm=s=>s?new Date(s).toLocaleString('fr-FR',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'–';
+  const byT={};kcInbox().forEach(r=>byT[r.type]=(byT[r.type]||0)+1);
+  el.innerHTML='<div class="calc"><span>Sculptex publie</span><b>'+(sy.nOut||0)+' enreg. · '+hm(sy.lastOut)+'</b></div>'+
+    '<div class="calc"><span>Fitness</span><b style="color:'+(sy.inSeen?'var(--green)':'var(--mut)')+'">'+(sy.inSeen?'trouvée · '+(sy.nIn||0)+' enreg.':'pas encore trouvée')+'</b></div>'+
+    (sy.inSeen?'<div class="mut" style="font-size:12px;margin-top:4px">Dernière publication Fitness : '+hm(sy.inGen)+(Object.keys(byT).length?' · '+Object.entries(byT).map(([t,n])=>t+' '+n).join(', '):'')+'</div>':'<div class="mut" style="font-size:12px;margin-top:4px">Fitness doit être hébergée sur kaisercrea.github.io et installée dans le même navigateur (Chrome).</div>')+
+    (sy.inErr||sy.err?'<div style="color:var(--orange);font-size:12px;margin-top:4px">'+esc(sy.inErr||sy.err)+'</div>':'');
+}
+function syncNow(){kcSync();save();renderSync();toast(S.sync.inSeen?'Synchronisé avec Fitness':'Publié · Fitness pas encore trouvée')}
+
 /* ---------- budget de la semaine (lundi → dimanche) ---------- */
 function renderWeek(){
   const el=$('wkB');if(!el)return;const now=parseD(today()),dow=(now.getDay()+6)%7;
@@ -739,6 +816,7 @@ function render(){
   $('targets').innerHTML=Object.keys(PH).map(k=>'<button class="tgt'+(k===ph.p?' cur':'')+'" onclick="editTarget(\''+k+'\')"><span class="tn" style="color:'+PH[k].c+'">'+PH[k].n+(k===ph.p?'<span class="bdg">en cours</span>':'')+'</span><span class="tv">'+S.targets[k].p+' g · '+frInt(S.targets[k].k)+' kcal</span><span style="color:var(--gold)">›</span></button>').join('');
   if($('defSel'))$('defSel').value=String(S.deficit||500);
   if($('surSel'))$('surSel').value=String(S.surplus??200);
+  renderSync();
   if($('ltTxt'))$('ltTxt').textContent=S.longTerm||'Aucun objectif long terme pour l\'instant.';
   $('bkInfo').textContent=S.lastBackup?'Dernière sauvegarde : '+parseD(S.lastBackup).toLocaleDateString('fr-FR',{day:'numeric',month:'long',year:'numeric'})+'.':'Aucune sauvegarde pour l\'instant.';
   if($('hoursSet'))renderHours();
@@ -1483,7 +1561,8 @@ $('dlg').addEventListener('close',()=>{stopScan();CTX=null});
 
 let lastDay=today();
 setInterval(()=>{if(today()!==lastDay){lastDay=today();render()}},60000);
-document.addEventListener('visibilitychange',()=>{if(document.hidden){if(phOpen)togPhotos(false)}else render()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){if(phOpen)togPhotos(false)}else{kcRead();render()}});
+window.addEventListener('storage',e=>{if(e.key===KC.inKey){kcRead();renderSync()}});
 document.addEventListener('dblclick',e=>e.preventDefault());
 buildHeroes();showTab(curTab,0);setRange(30);render();loadPhotos();autoAdjust();
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)autoAdjust()});

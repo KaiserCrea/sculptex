@@ -108,6 +108,10 @@ dialog.full{width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;margin:0
 .dinfo{min-height:46px;margin-top:8px;padding:8px 12px;border-radius:12px;background:#1a1917;font-size:13px;line-height:1.45}
 .dsum{display:grid;grid-template-columns:1fr 1fr;gap:6px 14px;margin-top:12px;font-size:13px}.dsum b{color:var(--gold2);font-weight:600}
 .wkb{margin-top:12px;padding-top:10px;border-top:1px solid var(--line2);font-size:13px;color:var(--mut);line-height:1.5}.wkb b{color:var(--txt);font-weight:600}
+.mgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.mt{border:1px solid var(--line2);border-radius:14px;padding:10px 12px;display:flex;flex-direction:column;gap:2px}.mt span{font-size:12px;color:var(--mut)}.mt b{font-weight:600;color:var(--gold2);font-size:15px}.mt b i{font-style:normal;font-size:11px;color:var(--mut)}.mt small{font-size:11px;color:var(--mut)}
+.mrat{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}.mrat div{background:#1a1917;border-radius:14px;padding:10px 12px;display:flex;flex-direction:column;gap:2px}.mrat span{font-size:12px;color:var(--mut)}.mrat b{font-size:18px;color:var(--txt);font-weight:600}.mrat small{font-size:11px;color:var(--mut)}
+.mh{display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--line2);font-size:14px;cursor:pointer}
+.mguide h3{font-family:var(--serif);color:var(--gold2);font-size:17px;margin:14px 0 4px}.mguide ul{margin:0;padding-left:18px;line-height:1.5;font-size:14px}.mguide li{margin:3px 0}
 dialog::backdrop{background:rgba(0,0,0,.7)}
 .chk{display:flex;align-items:center;gap:10px;padding:7px 0}
 .chk input{width:auto}
@@ -237,6 +241,7 @@ video{width:100%;border-radius:14px;background:#000;max-height:46vh;object-fit:c
       <label style="margin-top:16px">Jours de pesée</label>
       <div id="days"></div>
     </div>
+    <div class="card" id="measCard"></div>
     <div class="card" id="goalCard"></div>
     <div class="card">
       <div style="display:flex;justify-content:space-between;align-items:baseline"><h2>Évolution du poids</h2><button class="dtl" onclick="openChart()">Détails ›</button></div>
@@ -369,7 +374,7 @@ video{width:100%;border-radius:14px;background:#000;max-height:46vh;object-fit:c
     </div>
     <div class="card">
       <h2>Synchronisation</h2>
-      <div class="mut" style="margin-bottom:10px">Échange avec Fitness (KaiserCrea Sync V1), sur ce téléphone, sans connexion. Sculptex partage seulement : pesées, tour de taille, phase, calories et protéines du jour, maintien.</div>
+      <div class="mut" style="margin-bottom:10px">Échange avec Fitness (KaiserCrea Sync V1), sur ce téléphone, sans connexion. Sculptex partage seulement : pesées, tour de taille, mensurations, phase, calories et protéines du jour, maintien.</div>
       <div id="syncBox"></div>
       <button class="btn" style="width:100%;margin-top:12px" onclick="syncNow()">Synchroniser maintenant</button>
     </div>
@@ -492,6 +497,8 @@ function migrate(s){
     if(!s.plan.some(x=>x.start>'2027-02-15'&&x.p==='masse'))s.plan.push({id:rid(),p:'masse',start:'2027-07-19',kg:null,cm:null});
     if(s.longTerm)s.longTerm=s.longTerm.replace('Un cycle sèche / entretien / prise de masse par an','Sèche jusqu\'à ≈ 85 cm, 4 semaines d\'entretien, puis construction lente (+200 kcal, 200 à 400 g par mois) ; sèche courte seulement si le tour de taille dépasse ≈ 89 cm');
   }
+  if(!s.meas)s.meas=[];
+  if(!s.v29){s.v29=1;if(s.profile&&s.profile.h===185)s.profile.h=184}
   if(!s.sync)s.sync={revs:{},energy:{}};if(!s.sync.revs)s.sync.revs={};if(!s.sync.energy)s.sync.energy={};
   if(!s.recipes)s.recipes=START_RECIPES.map(r=>({...r,id:uid()}));
   s.recipes.forEach(r=>{if(!r.cat)r.cat=guessCat(r);if(!Array.isArray(r.tags))r.tags=autoTags(r)});
@@ -678,6 +685,7 @@ function kcBuild(){
   S.phases.forEach(p=>R.push({id:'sculptex:phase:'+p.start,type:'phase',date:p.start,data:{phase:kcPhase(p.p),start:p.start}}));
   Object.keys(S.log).forEach(d=>{const t=dayTot(d);if(!t.n)return;const tg=tgtOn(d);
     R.push({id:'sculptex:nutrition:'+d,type:'nutrition',date:d,data:{kcal:Math.round(t.k),protein_g:Math.round(t.p),target_kcal:tg.k,target_protein_g:tg.p,ecart:isEcart(d),logged:true}})});
+  (S.meas||[]).forEach(e=>MS.forEach(([k,,sd])=>(sd?[[k+'_l','left'],[k+'_r','right']]:[[k,'bilateral']]).forEach(([key,side])=>{if(e[key]!=null)R.push({id:'sculptex:measure:'+e.d+':'+k+':'+side,type:'measure',date:e.d,data:{site:k,side,cm:e[key]}})})));
   /* énergie : la semaine en cours est recalculée, les semaines passées sont conservées telles quelles */
   const sy=S.sync,mon=kcMonday(today()),R0=tdeeReal(),ph=cur().p;
   sy.energy[mon]={maintenance_kcal:S.targets.entretien.k,source:R0.ok?'donnees':'formule',surplus_or_deficit_kcal:S.targets[ph].k-S.targets.entretien.k};
@@ -693,7 +701,7 @@ function kcSync(){
       const M=sy.revs[r.id];out.push({id:r.id,type:r.type,date:r.date,updated_at:M.u,rev:M.rev,device_id:M.dev,deleted:false,data:r.data})});
     Object.keys(sy.revs).forEach(id=>{if(seen[id])return;const m=sy.revs[id];
       if(!m.del)sy.revs[id]={h:'',rev:m.rev+1,u:now,dev,type:m.type,date:m.date,del:true};
-      const M=sy.revs[id];out.push({id,type:M.type,date:M.date,updated_at:M.u,rev:M.rev,device_id:M.dev,deleted:true,data:null})});
+      const M=sy.revs[id];out.push({id,type:M.type,date:M.date,updated_at:M.u,rev:M.rev,device_id:M.dev,deleted:true,data:{}})});
     const env={schema:KC.schema,version:KC.version,source:KC.src,device_id:dev,generated_at:now,records:out};
     localStorage.setItem(KC.outKey,JSON.stringify(env));sy.lastOut=now;sy.nOut=out.length;
   }catch(e){S.sync.err='Envoi : '+e.message}
@@ -729,6 +737,67 @@ function renderSync(){
 }
 function syncNow(){kcSync();save();renderSync();toast(S.sync.inSeen?'Synchronisé avec Fitness':'Publié · Fitness pas encore trouvée')}
 
+/* ---------- mensurations ---------- */
+const MS=[['arm','Bras',1,2],['thigh','Cuisses',1,4],['calf','Mollets',1,2],['chest','Poitrine',0,4],['shoulders','Épaules',0,4],['hips','Hanches',0,4]];
+const mKeys=()=>MS.flatMap(([k,,sd])=>sd?[k+'_l',k+'_r']:[k]);
+const mSorted=()=>[...(S.meas||[])].sort((a,b)=>a.d.localeCompare(b.d));
+function mVal(e,k){return e&&e[k]!=null?e[k]:null}
+function mLastOf(k,before){const L=mSorted().filter(e=>mVal(e,k)!=null&&(!before||e.d<before));return L.length?L[L.length-1]:null}
+function mFirstOf(k){return mSorted().find(e=>mVal(e,k)!=null)||null}
+function mAvg(e,k,sd){if(!e)return null;if(!sd)return mVal(e,k);const a=mVal(e,k+'_l'),b=mVal(e,k+'_r');return a!=null&&b!=null?(a+b)/2:(a??b)}
+const sg=x=>(x>0?'+':x<0?'−':'±')+fr(Math.abs(x));
+function renderMeas(){
+  const el=$('measCard');if(!el)return;const L=mSorted();
+  let h='<div class="row"><h2 style="margin:0">Mensurations</h2><span><button class="dtl" onclick="measGuide()">Guide</button> <button class="dtl" onclick="editMeas()">+ Mesurer</button></span></div><div class="mut" style="margin:4px 0 10px">Une fois par mois, le matin à jeun.</div>';
+  if(!L.length){el.innerHTML=h+'<div class="mut" style="padding:8px 0">Pas encore de mensurations. Lis le guide une fois, puis fais ta première mesure : c\'est ta référence de départ.</div>';return}
+  h+='<div class="mgrid">'+MS.map(([k,lab,sd])=>{
+    const keys=sd?[k+'_l',k+'_r']:[k],last=keys.map(x=>mLastOf(x)),ref=last.find(Boolean);
+    if(!ref)return '<div class="mt"><span>'+lab+'</span><b class="mut">–</b></div>';
+    const val=sd?'G '+(last[0]?fr(last[0][k+'_l']):'–')+' · D '+(last[1]?fr(last[1][k+'_r']):'–'):fr(ref[k]);
+    const md=(A,B)=>{const ks=keys.filter(x=>mVal(A,x)!=null&&mVal(B,x)!=null);return ks.length?ks.reduce((t,x)=>t+A[x]-B[x],0)/ks.length:null};
+    const prevE=mSorted().filter(e=>e.d<ref.d&&md(ref,e)!=null).pop(),firstE=mSorted().find(e=>e.d<ref.d&&md(ref,e)!=null);
+    const dl=[];if(prevE)dl.push('préc. '+sg(md(ref,prevE)));if(firstE&&firstE!==prevE)dl.push('depuis '+fmtD(firstE.d)+' '+sg(md(ref,firstE)));
+    return '<div class="mt"><span>'+lab+'</span><b>'+val+' <i>cm</i></b><small>'+(dl.join(' · ')||'première mesure')+(sd&&prevE?(()=>{const ks=keys.filter(x=>mVal(ref,x)!=null&&mVal(prevE,x)!=null);return ks.length===2?' (moy.)':ks[0].endsWith('_l')?' (G)':' (D)'})():'')+'</small></div>'}).join('')+'</div>';
+  const lw=S.waist[S.waist.length-1],sh=mLastOf('shoulders'),H=S.profile.h;
+  if(lw||sh)h+='<div class="mrat">'+(lw&&H?'<div><span>Taille / hauteur</span><b>'+fr(lw.cm/H,2)+'</b><small>sec ≈ 0,45 · sain &lt; 0,50</small></div>':'')+(lw&&sh?'<div><span>Épaules / taille</span><b>'+fr(sh.shoulders/lw.cm,2)+'</b><small>silhouette en V ≈ 1,5 à 1,6</small></div>':'')+'</div>';
+  h+='<label style="margin-top:14px">Historique</label>'+[...L].reverse().map(e=>{const n=mKeys().filter(k=>e[k]!=null).length;return '<div class="mh" onclick="editMeas(\''+e.d+'\')"><span>'+fmtLong(parseD(e.d))+'</span><span class="mut">'+n+' mesure'+(n>1?'s':'')+' ›</span></div>'}).join('');
+  el.innerHTML=h;
+}
+function editMeas(d){
+  const e=(S.meas||[]).find(x=>x.d===d)||{},day=d||today();
+  const inp=(k,ph)=>'<input id="m_'+k+'" type="number" inputmode="decimal" step="0.1" placeholder="'+ph+'" value="'+(e[k]!=null?e[k]:'')+'">';
+  dlgOpen('<h2>'+(d?'Mensurations':'Nouvelles mensurations')+'</h2><div class="mut">Laisse vide ce que tu ne mesures pas. <a href="#" onclick="measGuide();return false" style="color:var(--gold2)">Comment mesurer ?</a></div>'+
+    '<label>Date</label><input type="date" id="m_d" max="'+today()+'" value="'+day+'"'+(d?' disabled':'')+'>'+
+    MS.map(([k,lab,sd])=>sd?'<label>'+lab+'</label><div class="grid2"><div>'+inp(k+'_l','Gauche')+'</div><div>'+inp(k+'_r','Droite')+'</div></div>':'<label>'+lab+'</label>'+inp(k,'cm')).join('')+
+    '<div id="mErr" style="color:var(--red);font-size:13px;margin-top:6px"></div><div class="row" style="margin-top:14px">'+(d?'<button class="btn danger" onclick="delMeas(\''+d+'\')">Supprimer</button>':'<button class="btn" onclick="dlgClose()">Annuler</button>')+'<button class="btn pri" onclick="saveMeas('+(d?'\''+d+'\'':'')+')">Enregistrer</button></div>');
+}
+function saveMeas(orig){
+  const d=orig||v('m_d');if(!d||d>today()){$('mErr').textContent='Date invalide';return}
+  const e={d};let n=0;const warn=[];
+  for(const [k,lab,sd,lim] of MS)for(const key of (sd?[k+'_l',k+'_r']:[k])){
+    const raw=v('m_'+key);if(raw===''||raw==null)continue;const x=num(raw);
+    if(!(x>10&&x<250)){$('mErr').textContent=lab+' : valeur invalide';return}
+    e[key]=Math.round(x*10)/10;n++;
+    const p=mLastOf(key,d);if(p&&Math.abs(e[key]-p[key])>lim)warn.push(lab+(sd?(key.endsWith('_l')?' G':' D'):'')+' : '+fr(p[key])+' → '+fr(e[key])+' cm');
+  }
+  if(!n){$('mErr').textContent='Note au moins une mesure';return}
+  if(warn.length&&!confirm('Gros écart avec la mesure précédente :\n'+warn.join('\n')+'\n\nTu confirmes ?'))return;
+  S.meas=(S.meas||[]).filter(x=>x.d!==d);S.meas.push(e);S.meas.sort((a,b)=>a.d.localeCompare(b.d));
+  save();dlgClose();render();vib();toast('Mensurations notées');
+}
+function delMeas(d){if(!confirm('Supprimer les mensurations du '+fmtD(d)+' ?'))return;S.meas=(S.meas||[]).filter(x=>x.d!==d);save();dlgClose();render();toast('Supprimé')}
+function measGuide(){
+  const G=[['Avant de commencer',['Utilise un mètre ruban de couture, souple.','Mesure <b>une fois par mois</b>, le matin, à jeun, avant l\'entraînement : la congestion après la séance gonfle les muscles d\'environ 1 cm.','Mets-toi debout, détendu, <b>devant un miroir</b> pour vérifier que le mètre est bien horizontal.','Serrage : le mètre touche la peau partout, sans l\'enfoncer ni faire de pli.','Fais chaque mesure <b>deux fois</b> et note la moyenne.']],
+   ['Tour de taille',['Passe le mètre <b>sur le nombril</b>, bien horizontal.','Ventre relâché : souffle normalement, puis lis la mesure à la fin de l\'expiration. Ne rentre pas le ventre, ne le gonfle pas.','Il se note avec la pesée, dans « Nouvelle mesure ».']],
+   ['Hanches',['Pieds joints.','Regarde-toi de profil dans le miroir et repère le point où tes fessiers ressortent le plus.','Passe le mètre horizontalement à cette hauteur.']],
+   ['Poitrine',['Lève les bras, place le mètre <b>sous les aisselles et sur les tétons</b>, puis baisse les bras le long du corps.','Vérifie dans le miroir que le mètre est horizontal dans le dos.','Lis la mesure à la fin d\'une expiration normale.']],
+   ['Épaules',['Bras relâchés le long du corps.','Passe le mètre autour du haut du corps, <b>au niveau le plus large des épaules</b> vu de face : il passe sur le gros du deltoïde, des deux côtés.','C\'est la seule mesure vraiment difficile seul. Si quelqu\'un peut t\'aider, c\'est mieux. Sinon, fais-la devant le miroir et accepte qu\'elle soit moins précise.']],
+   ['Bras (gauche et droit)',['Lève le bras sur le côté à l\'horizontale et plie le coude à 90°, poing vers le haut.','<b>Contracte le biceps à fond.</b>','Passe le mètre autour du <b>point le plus haut du biceps</b>, perpendiculaire au bras. Tiens le mètre avec l\'autre main.']],
+   ['Cuisses (gauche et droite)',['Debout, le poids réparti sur les deux jambes, cuisse détendue.','<b>La première fois</b> : mesure <b>15 cm vers le haut depuis le haut de la rotule</b> et fais un petit point au stylo. Retiens bien ce repère.','Passe le mètre horizontalement autour de la cuisse, à cet endroit.']],
+   ['Mollets (gauche et droit)',['Debout, le poids réparti sur les deux jambes, mollet détendu.','Fais glisser le mètre de haut en bas sur le mollet et garde <b>la plus grande valeur</b>. Pour le mollet, ce point est facile à retrouver.']]];
+  dlgOpen('<div class="row" style="margin-bottom:6px"><h2 style="margin:0">Comment mesurer</h2><button class="dtl" onclick="dlgClose()">Fermer</button></div><div class="mguide">'+G.map(([t,L])=>'<h3>'+t+'</h3><ul>'+L.map(x=>'<li>'+x+'</li>').join('')+'</ul>').join('')+'</div><button class="btn pri" style="width:100%;margin-top:12px" onclick="editMeas()">Faire mes mensurations</button>');
+}
+
 /* ---------- budget de la semaine (lundi → dimanche) ---------- */
 function renderWeek(){
   const el=$('wkB');if(!el)return;const now=parseD(today()),dow=(now.getDay()+6)%7;
@@ -760,6 +829,7 @@ function render(){
   if(S.days.includes(new Date().getDay())&&!S.weights.some(x=>x.d===today()))al.push(['info','Jour de pesée aujourd\'hui. Le matin, à jeun.']);
   const lastC=S.waist[S.waist.length-1];
   if(!lastC||daysBetween(lastC.d,today())>=7)al.push(['info','Pense à mesurer ton tour de taille cette semaine.']);
+  {const lm=mSorted().pop();if(!lm||daysBetween(lm.d,today())>=28)al.push(['info',(lm?'Mensurations du mois : 5 minutes ce matin, à jeun.':'Prends tes premières mensurations : ce sera ta référence de départ.')+'<br><button class="btn pri" onclick="editMeas()">Mesurer</button> <button class="btn" onclick="measGuide()">Guide</button>'])}
   const lb=S.lastBackup||S.backupBase;
   if(daysBetween(lb,today())>=60)al.push(['warn',(S.lastBackup?'Dernière sauvegarde il y a '+daysBetween(lb,today())+' jours.':'Tu n\'as encore jamais sauvegardé tes données.')+' Elles sont seulement sur ton téléphone.<br><button class="btn pri" onclick="exportData()">Sauvegarder maintenant</button>']);
   $('alerts').innerHTML=al.map(a=>'<div class="alert '+a[0]+'">'+a[1]+'</div>').join('');
@@ -784,7 +854,7 @@ function render(){
   $('wTrTxt').textContent=g!=null?'/ mois · '+gm.txt:'tendance '+gm.txt;$('wTrTxt').style.color=gm.c}
   if(lastC){$('cLast').textContent=fr(lastC.cm,lastC.cm%1?1:0);const prev=S.waist.filter(x=>daysBetween(x.d,lastC.d)>=25).pop();$('cDiff').textContent=prev?'cm · '+((lastC.cm-prev.cm>0?'+':'')+fr(lastC.cm-prev.cm))+' en 1 mois':'cm · taille'}
   else{$('cLast').textContent='–';$('cDiff').textContent='cm · taille'}
-  renderGoal();drawChart();renderDays();
+  renderMeas();renderGoal();drawChart();renderDays();
   renderHist();
 
   /* aliments */

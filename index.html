@@ -1182,10 +1182,11 @@ function chartSVG(range,det){
   const XY=tr.map(p=>[x(p.d),y(p.kg)]),curve=smoothPath(XY),bot=B-(det?6:0);
   const area=curve+' L'+XY[XY.length-1][0]+','+bot+' L'+XY[0][0]+','+bot+' Z';
   g+='<path d="'+area+'" fill="url(#ga'+(det?'d':'')+')"/>';
-  if(det)g+=pts.map(p=>'<circle cx="'+x(p.d)+'" cy="'+y(p.kg)+'" r="2.4" fill="'+(isWater(p.d)?'#7fb2ff':'#e9c27a')+'" opacity="'+(isWater(p.d)?.9:.6)+'"/>').join('');
+  if(det){const P2=[];pts.forEach(p=>{if(P2.length&&P2[P2.length-1].d===p.d)P2[P2.length-1]=p;else P2.push(p)});
+    if(P2.length>1)g+='<path d="'+smoothPath(P2.map(p=>[x(p.d),y(p.kg)]))+'" fill="none" stroke="#d8cfbd" stroke-width="1.4" opacity=".45" stroke-linejoin="round"/>'}
   g+='<path d="'+curve+'" fill="none" stroke="url(#gl'+(det?'d':'')+')" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>';
   const L=tr[tr.length-1],lx=x(L.d),ly=y(L.kg);
-  g+='<circle cx="'+lx+'" cy="'+ly+'" r="6" fill="#f7dc9c" opacity=".25"/><circle cx="'+lx+'" cy="'+ly+'" r="3.5" fill="#fff1c9"/><text x="'+Math.min(lx,W-4)+'" y="'+Math.max(10,ly-10)+'" text-anchor="end" fill="#f7dc9c" font-size="11" font-weight="700">'+fr(L.kg)+' kg</text>';
+  g+='<circle cx="'+lx+'" cy="'+ly+'" r="6" fill="#f7dc9c" opacity=".25"/><circle cx="'+lx+'" cy="'+ly+'" r="3.5" fill="#fff1c9"/><text id="'+(det?'dLbl':'sLbl')+'" x="'+Math.min(lx,W-4)+'" y="'+Math.max(10,ly-10)+'" text-anchor="end" fill="#f7dc9c" font-size="11" font-weight="700">'+fr(L.kg)+' kg</text>';
   if(det)g+='<line id="dGuide" y1="'+top+'" y2="'+B+'" stroke="#fff1c9" stroke-width="0.8" opacity="0"/><circle id="dDot" r="4.5" fill="none" stroke="#fff1c9" stroke-width="1.5" opacity="0"/>';
   const k=det?'d':'';
   const svg='<svg viewBox="0 0 '+W+' '+H+'" width="100%"'+(det?' id="dSvg" style="touch-action:none"':'')+'><defs><linearGradient id="ga'+k+'" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e9c27a" stop-opacity=".32"/><stop offset="1" stop-color="#e9c27a" stop-opacity="0"/></linearGradient><linearGradient id="gl'+k+'" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#b98a3c"/><stop offset="1" stop-color="#fff1c9"/></linearGradient></defs>'+g+'</svg>';
@@ -1203,7 +1204,7 @@ function openChart(){
   dlgOpen('<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><h2 style="margin:0">Évolution du poids</h2><button class="dtl" onclick="dlgClose()">Fermer</button></div>'+
     '<div class="seg" id="dSeg">'+[[30,'1 mois'],[90,'3 mois'],[365,'1 an'],[99999,'Tout']].map(([r,l])=>'<button data-dr="'+r+'" onclick="setDRange('+r+')">'+l+'</button>').join('')+'</div>'+
     '<div id="dChart" style="margin-top:10px"></div><div class="dinfo" id="dInfo"><span class="mut">Touche la courbe pour voir le détail d\'une pesée.</span></div><div class="dsum" id="dSum"></div>'+
-    '<div class="mut" style="margin-top:12px;font-size:12px;line-height:1.6"><span style="color:#f7dc9c">━</span> tendance (moyenne lissée) &nbsp; <span style="color:#e9c27a">●</span> pesée &nbsp; <span style="color:#7fb2ff">●</span> eau probable (3 jours après un écart)<br><span style="color:var(--green)">■</span> Sèche &nbsp; <span style="color:var(--blue)">■</span> Entretien &nbsp; <span style="color:var(--orange)">■</span> Construction</div>');
+    '<div class="mut" style="margin-top:12px;font-size:12px;line-height:1.6"><span style="color:#f7dc9c">━</span> tendance (ton poids de fond) &nbsp; <span style="color:#d8cfbd;opacity:.6">━</span> pesées (la balance)<br><span style="color:var(--green)">■</span> Sèche &nbsp; <span style="color:var(--blue)">■</span> Entretien &nbsp; <span style="color:var(--orange)">■</span> Construction</div>');
   $('dlg').classList.add('full');
   setDRange(DRANGE);
 }
@@ -1220,9 +1221,10 @@ function setDRange(r){
     '<div>Évolution<br><b style="color:'+(dif<=0?'var(--green)':'var(--orange)')+'">'+(dif>0?'+':'')+fr(dif)+' kg</b></div><div>Pesées · écarts<br><b>'+pts.length+'</b> <span class="mut">·</span> <b style="color:var(--orange)">'+ec+'</b></div>';
 }
 function showPt(p){
-  const t=trendAt(p.d),xx=DCH.x(p.d),g=$('dGuide'),dt=$('dDot');
+  const t=trendAt(p.d),xx=DCH.x(p.d),g=$('dGuide'),dt=$('dDot'),lb=$('dLbl'),lt=DCH.C.tr[DCH.C.tr.length-1];
+  if(lb)lb.setAttribute('opacity',Math.abs(xx-DCH.x(lt.d))<60?'0':'1');
   g.setAttribute('x1',xx);g.setAttribute('x2',xx);g.setAttribute('opacity','.5');dt.setAttribute('cx',xx);dt.setAttribute('cy',DCH.y(p.kg));dt.setAttribute('opacity','1');
-  $('dInfo').innerHTML='<b style="color:var(--gold2)">'+parseD(p.d).toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'})+'</b> · '+PH[phaseAt(p.d)].n+'<br>Pesée <b>'+fr(p.kg)+' kg</b>'+(t!=null?' · moyenne lissée <b>'+fr(t)+' kg</b>':'')+(isWater(p.d)?' · <span style="color:#7fb2ff">💧 eau probable</span>':'');
+  $('dInfo').innerHTML='<b style="color:var(--gold2)">'+parseD(p.d).toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'})+'</b> · '+PH[phaseAt(p.d)].n+'<br>Pesée <b>'+fr(p.kg)+' kg</b>'+(t!=null?' · moyenne lissée <b>'+fr(t)+' kg</b>':'')+(isWater(p.d)?' · <span style="color:#7fb2ff">💧 eau probable (écart juste avant)</span>':'');
 }
 
 /* ---------- photos (stockées dans IndexedDB) ---------- */

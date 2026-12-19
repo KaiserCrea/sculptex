@@ -236,8 +236,6 @@ video{width:100%;border-radius:14px;background:#000;max-height:46vh;object-fit:c
       <div class="row"><input id="wIn" type="number" inputmode="decimal" step="0.1" placeholder="87,0 kg"><button class="btn pri" onclick="addWeight()">Noter</button></div>
       <label>Tour de taille (une fois par semaine)</label>
       <div class="row"><input id="cIn" type="number" inputmode="decimal" step="0.5" placeholder="88 cm"><button class="btn pri" onclick="addWaist()">Noter</button></div>
-      <label>% de gras (balance, facultatif)</label>
-      <div class="row"><input id="fIn" type="number" inputmode="decimal" step="0.1" placeholder="14,4 %"><button class="btn pri" onclick="addFat()">Noter</button></div>
       <label style="margin-top:16px">Jours de pesée</label>
       <div id="days"></div>
     </div>
@@ -1634,7 +1632,9 @@ async function exportData(){
   const b=new Blob([JSON.stringify({...S,photos:ph})],{type:'application/json'});
   const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='sculptex-sauvegarde-'+today()+'.json';a.click();S.lastBackup=today();save();render();toast('Sauvegarde téléchargée')}
 function importData(inp){const f=inp.files[0];if(!f)return;const r=new FileReader();r.onload=async()=>{try{const d=JSON.parse(r.result);if(!d.foods||!d.weights||!d.phases)throw 0;if(!confirm('Remplacer les données actuelles par cette sauvegarde ?'))return;
-  const ph=d.photos||null;delete d.photos;S=migrate(d);save();
+  const ph=d.photos||null;delete d.photos;const oldRevs=(S.sync&&S.sync.revs)||{};S=migrate(d);
+  /* synchro : les numéros de révision ne reculent jamais après une restauration, sinon Fitness ignorerait les données restaurées */
+  const nr=S.sync.revs;Object.keys(oldRevs).forEach(id=>{const o=oldRevs[id],n=nr[id];if(!n||o.rev>=n.rev)nr[id]=Object.assign({},o,{h:'#restauré'})});save();
   if(ph){await DB.clear();for(const p of ph)await DB.put(p);await loadPhotos()}
   render();toast('Données restaurées')}catch(e){toast('Fichier non valide')}};r.readAsText(f);inp.value=''}
 

@@ -498,6 +498,7 @@ function migrate(s){
     if(s.longTerm)s.longTerm=s.longTerm.replace('Un cycle sèche / entretien / prise de masse par an','Sèche jusqu\'à ≈ 85 cm, 4 semaines d\'entretien, puis construction lente (+200 kcal, 200 à 400 g par mois) ; sèche courte seulement si le tour de taille dépasse ≈ 89 cm');
   }
   if(!s.meas)s.meas=[];
+  if(!s.v30){s.v30=1;if(s.tHist&&s.tHist.length)s.tHistFrom=s.tHist[0].d==='2000-01-01'?'2026-12-16':s.tHist[0].d}
   if(!s.v29){s.v29=1;if(s.profile&&s.profile.h===185)s.profile.h=184}
   if(!s.sync)s.sync={revs:{},energy:{}};if(!s.sync.revs)s.sync.revs={};if(!s.sync.energy)s.sync.energy={};
   if(!s.recipes)s.recipes=START_RECIPES.map(r=>({...r,id:uid()}));
@@ -684,7 +685,8 @@ function kcBuild(){
   Object.values(byC).forEach(c=>R.push({id:'sculptex:waist:'+c.d,type:'waist',date:c.d,data:{cm:c.cm}}));
   S.phases.forEach(p=>R.push({id:'sculptex:phase:'+p.start,type:'phase',date:p.start,data:{phase:kcPhase(p.p),start:p.start}}));
   Object.keys(S.log).forEach(d=>{const t=dayTot(d);if(!t.n)return;const tg=tgtOn(d);
-    R.push({id:'sculptex:nutrition:'+d,type:'nutrition',date:d,data:{kcal:Math.round(t.k),protein_g:Math.round(t.p),target_kcal:tg.k,target_protein_g:tg.p,ecart:isEcart(d),logged:true}})});
+    const known=!S.tHistFrom||d>=S.tHistFrom;
+    R.push({id:'sculptex:nutrition:'+d,type:'nutrition',date:d,data:{kcal:Math.round(t.k),protein_g:Math.round(t.p),target_kcal:known?tg.k:null,target_protein_g:known?tg.p:null,ecart:known?isEcart(d):null,logged:d<today()}})});
   (S.meas||[]).forEach(e=>MS.forEach(([k,,sd])=>(sd?[[k+'_l','left'],[k+'_r','right']]:[[k,'bilateral']]).forEach(([key,side])=>{if(e[key]!=null)R.push({id:'sculptex:measure:'+e.d+':'+k+':'+side,type:'measure',date:e.d,data:{site:k,side,cm:e[key]}})})));
   /* énergie : la semaine en cours est recalculée, les semaines passées sont conservées telles quelles */
   const sy=S.sync,mon=kcMonday(today()),R0=tdeeReal(),ph=cur().p;
@@ -709,9 +711,19 @@ function kcSync(){
 }
 var kcT=null;function kcSoon(){clearTimeout(kcT);kcT=setTimeout(()=>{kcSync();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}if(curTab==='set')renderSync()},1200)}
 /* départage commun : rev, puis updated_at, puis device_id */
-function kcNewer(a,b){if(!b)return true;if(a.rev!==b.rev)return a.rev>b.rev;if(a.updated_at!==b.updated_at)return a.updated_at>b.updated_at;return String(a.device_id)>String(b.device_id)}
-function kcValid(r){return r&&typeof r==='object'&&typeof r.id==='string'&&r.id.indexOf('fitness:'+r.type+':')===0&&KC.fitTypes.includes(r.type)&&
-  /^\d{4}-\d{2}-\d{2}$/.test(r.date||'')&&Number.isInteger(r.rev)&&r.rev>=1&&typeof r.updated_at==='string'&&typeof r.device_id==='string'&&typeof r.deleted==='boolean'&&(r.deleted||(r.data&&typeof r.data==='object'))}
+function kcTs(x){const t=Date.parse(x);return isNaN(t)?null:t}
+function kcNewer(a,b){if(!b)return true;if(a.rev!==b.rev)return a.rev>b.rev;const ta=kcTs(a.updated_at),tb=kcTs(b.updated_at);if(ta!==tb)return ta>tb;
+  const da=String(a.device_id),db=String(b.device_id);if(da!==db)return da>db;return a.deleted===true&&b.deleted!==true}
+function kcDateOk(d){if(typeof d!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(d))return false;const x=parseD(d);return !isNaN(x)&&dkey(x)===d}
+function kcValid(r){
+  if(!r||typeof r!=='object'||typeof r.type!=='string'||!KC.fitTypes.includes(r.type))return false;
+  const pre='fitness:'+r.type+':';if(typeof r.id!=='string'||r.id.indexOf(pre)!==0||r.id.length<=pre.length)return false;
+  if(!kcDateOk(r.date)||!Number.isInteger(r.rev)||r.rev<1||typeof r.updated_at!=='string'||kcTs(r.updated_at)==null)return false;
+  if(typeof r.device_id!=='string'||!r.device_id||typeof r.deleted!=='boolean')return false;
+  if(r.deleted)return r.data==null||typeof r.data==='object';
+  if(r.type==='measure')return false; /* Fitness ne publie plus de mensurations actives : seules ses suppressions sont admises */
+  return !!r.data&&typeof r.data==='object'&&!Array.isArray(r.data);
+}
 function kcRead(){
   const sy=S.sync;let raw=null;try{raw=localStorage.getItem(KC.inKey)}catch(e){}
   if(!raw){sy.inSeen=false;return}
@@ -1633,7 +1645,7 @@ $('dlg').addEventListener('close',()=>{stopScan();CTX=null});
 
 let lastDay=today();
 setInterval(()=>{if(today()!==lastDay){lastDay=today();render()}},60000);
-document.addEventListener('visibilitychange',()=>{if(document.hidden){if(phOpen)togPhotos(false)}else{kcRead();render()}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){if(phOpen)togPhotos(false)}else{kcRead();render();kcSoon()}});
 window.addEventListener('storage',e=>{if(e.key===KC.inKey){kcRead();renderSync()}});
 document.addEventListener('dblclick',e=>e.preventDefault());
 buildHeroes();showTab(curTab,0);setRange(30);render();loadPhotos();autoAdjust();

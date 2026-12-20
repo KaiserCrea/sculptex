@@ -515,17 +515,24 @@ if(!S)S=defaults();
 S=migrate(S);
 /* DIRTY = la mémoire contient des changements que le stockage n'a pas acceptés.
    Rien n'est publié vers Fitness tant que DIRTY est vrai : on ne publie que ce qui est réellement enregistré. */
-let DIRTY=false,RESTORING=false;
-function persist(){try{localStorage.setItem(KEY,JSON.stringify(S));DIRTY=false;return true}catch(e){DIRTY=true;return false}}
+/* RESTORING = une restauration est en cours ou son journal attend d'être examiné au démarrage : rien n'est publié.
+   RECOVER = une restauration a échoué et l'ancien état n'a pas encore pu être réécrit : le journal est gardé,
+   la mémoire contient l'ancien état, et le premier enregistrement réussi termine la récupération. */
+const JRN='sculptex-restore-journal';
+const RECMSG='Récupération à terminer : stockage plein. Tes anciennes données et tes photos sont en sécurité, Sculptex réessaie tout seul. Ne restaure rien en attendant.';
+let DIRTY=false,RESTORING=false,RECOVER=false,LEGACY=null;   /* LEGACY = journal V32 indécidable : les deux états sont gardés, on attend ton choix */
+try{RESTORING=!!localStorage.getItem(JRN)}catch(e){}
+function persist(){try{localStorage.setItem(KEY,JSON.stringify(S));DIRTY=false;if(RECOVER)recoverDone();return true}catch(e){DIRTY=true;return false}}
+function recoverDone(){RECOVER=false;try{localStorage.removeItem(JRN)}catch(e){}toast('Récupération terminée : tes données d\'avant sont rétablies',0,5000);setTimeout(()=>{render();kcSoon()},0)}
 const save=()=>{try{const H=S.tHist||(S.tHist=[]),js=JSON.stringify(S.targets),l=H[H.length-1];if(!l||JSON.stringify(l.t)!==js){if(l&&l.d===today())l.t=JSON.parse(js);else H.push({d:today(),t:JSON.parse(js)})}}catch(e){}if(persist())kcSoon();else toast('Enregistrement impossible : espace insuffisant')};
 save();
 const cur=()=>S.phases[S.phases.length-1];
 
 /* ---------- toast ---------- */
-function toast(t,undo){
+function toast(t,undo,ms){
   const e=$('toast');e.innerHTML='<span>'+esc(t)+'</span>'+(undo?'<button id="undoBtn">Annuler</button>':'');
   if(undo)$('undoBtn').onclick=()=>{undo();e.classList.remove('on')};
-  e.classList.add('on');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('on'),undo?4500:1800);
+  e.classList.add('on');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('on'),ms||(undo?4500:1800));
 }
 
 /* ---------- bandeaux ---------- */
@@ -701,6 +708,7 @@ function kcBuild(){
 /* compare avec les versions déjà publiées : rev +1 seulement si la donnée change ; disparu → suppression logique */
 function kcSync(){
   if(RESTORING)return false;
+  const wasFail=!!S.sync.pubFail;
   if(DIRTY&&!persist()){S.sync.err='Stockage plein : rien n\'est publié tant que l\'enregistrement échoue';return false}
   const sy0=S.sync,bk=JSON.stringify({r:sy0.revs,e:sy0.energy,o:sy0.lastOut,n:sy0.nOut,x:sy0.err});
   try{
@@ -712,15 +720,19 @@ function kcSync(){
       if(!m.del)sy.revs[id]={h:'',rev:m.rev+1,u:now,dev,type:m.type,date:m.date,del:true};
       const M=sy.revs[id];out.push({id,type:M.type,date:M.date,updated_at:M.u,rev:M.rev,device_id:M.dev,deleted:true,data:{}})});
     const env={schema:KC.schema,version:KC.version,source:KC.src,device_id:dev,generated_at:now,records:out};
-    sy.lastOut=now;sy.nOut=out.length;
     /* 1) on enregistre d'abord les révisions ; si le stockage refuse, on revient en arrière et on ne publie rien */
     if(!persist()){const b=JSON.parse(bk);sy.revs=b.r;sy.energy=b.e;sy.lastOut=b.o;sy.nOut=b.n;sy.err='Stockage plein : publication suspendue';DIRTY=false;return false}
-    /* 2) puis on publie */
-    localStorage.setItem(KC.outKey,JSON.stringify(env));
-  }catch(e){S.sync.err='Envoi : '+e.message}
+    /* 2) puis on publie ; si la boîte d'échange refuse l'écriture, l'échec remonte (les révisions déjà enregistrées seront publiées au prochain essai) */
+    try{localStorage.setItem(KC.outKey,JSON.stringify(env))}
+    catch(e){sy.pubFail=true;sy.err='Publication impossible : la boîte d\'échange est pleine. Nouvel essai automatique.';
+      try{localStorage.setItem(KEY,JSON.stringify(S))}catch(_){}
+      if(!wasFail)toast('Publication vers Fitness en attente : boîte d\'échange pleine',0,4000);kcRead();return false}
+    sy.lastOut=now;sy.nOut=out.length;sy.pubFail=false;
+    try{localStorage.setItem(KEY,JSON.stringify(S))}catch(_){}
+  }catch(e){const b=JSON.parse(bk);const sy=S.sync;sy.revs=b.r;sy.energy=b.e;sy.lastOut=b.o;sy.nOut=b.n;sy.err='Envoi : '+e.message;return false}
   kcRead();return true;
 }
-var kcT=null;function kcSoon(){clearTimeout(kcT);kcT=setTimeout(()=>{kcSync();if(curTab==='set')renderSync()},1200)}
+var kcT=null,kcP=false;function kcSoon(){clearTimeout(kcT);kcP=true;kcT=setTimeout(()=>{kcP=false;kcSync();if(curTab==='set')renderSync()},1200)}
 /* départage commun : rev, puis updated_at, puis device_id */
 function kcTs(x){const t=Date.parse(x);return isNaN(t)?null:t}
 function kcNewer(a,b){if(!b)return true;if(a.rev!==b.rev)return a.rev>b.rev;const ta=kcTs(a.updated_at),tb=kcTs(b.updated_at);if(ta!==tb)return ta>tb;
@@ -756,9 +768,10 @@ function renderSync(){
   el.innerHTML='<div class="calc"><span>Sculptex publie</span><b>'+(sy.nOut||0)+' enreg. · '+hm(sy.lastOut)+'</b></div>'+
     '<div class="calc"><span>Fitness</span><b style="color:'+(sy.inSeen?'var(--green)':'var(--mut)')+'">'+(sy.inSeen?'trouvée · '+(sy.nIn||0)+' enreg.':'pas encore trouvée')+'</b></div>'+
     (sy.inSeen?'<div class="mut" style="font-size:12px;margin-top:4px">Dernière publication Fitness : '+hm(sy.inGen)+(Object.keys(byT).length?' · '+Object.entries(byT).map(([t,n])=>t+' '+n).join(', '):'')+'</div>':'<div class="mut" style="font-size:12px;margin-top:4px">Fitness doit être hébergée sur kaisercrea.github.io et installée dans le même navigateur (Chrome).</div>')+
+    (RECOVER?'<div style="color:var(--orange);font-size:12px;margin-top:4px">'+esc(RECMSG)+'</div>':'')+
     (sy.inErr||sy.err?'<div style="color:var(--orange);font-size:12px;margin-top:4px">'+esc(sy.inErr||sy.err)+'</div>':'');
 }
-function syncNow(){if(!kcSync()){renderSync();toast(RESTORING?'Restauration en cours':'Stockage plein : rien n\'est publié');return}save();renderSync();toast(S.sync.inSeen?'Synchronisé avec Fitness':'Publié · Fitness pas encore trouvée')}
+function syncNow(){if(!kcSync()){renderSync();toast(RESTORING?'Restauration en cours : rien n\'est publié':RECOVER?RECMSG:(S.sync.err||'Publication impossible'),0,RECOVER?7000:4000);return}save();renderSync();toast(S.sync.inSeen?'Synchronisé avec Fitness':'Publié · Fitness pas encore trouvée')}
 
 /* ---------- mensurations ---------- */
 const MS=[['arm','Bras',1,2],['thigh','Cuisses',1,4],['calf','Mollets',1,2],['chest','Poitrine',0,4],['shoulders','Épaules',0,4],['hips','Hanches',0,4]];
@@ -855,6 +868,8 @@ function render(){
   {const lm=mSorted().pop();if(!lm||daysBetween(lm.d,today())>=28)al.push(['info',(lm?'Mensurations du mois : 5 minutes ce matin, à jeun.':'Prends tes premières mensurations : ce sera ta référence de départ.')+'<br><button class="btn pri" onclick="editMeas()">Mesurer</button> <button class="btn" onclick="measGuide()">Guide</button>'])}
   const lb=S.lastBackup||S.backupBase;
   if(daysBetween(lb,today())>=60)al.push(['warn',(S.lastBackup?'Dernière sauvegarde il y a '+daysBetween(lb,today())+' jours.':'Tu n\'as encore jamais sauvegardé tes données.')+' Elles sont seulement sur ton téléphone.<br><button class="btn pri" onclick="exportData()">Sauvegarder maintenant</button>']);
+  if(RECOVER)al.unshift(['warn',esc(RECMSG)]);
+  if(LEGACY)al.unshift(['warn','Restauration à terminer : choisis les données à garder. Rien n\'est envoyé à Fitness en attendant.<br><button class="btn pri" onclick="legacyAsk()">Choisir</button>']);
   $('alerts').innerHTML=al.map(a=>'<div class="alert '+a[0]+'">'+a[1]+'</div>').join('');
 
   /* compteur */
@@ -1323,13 +1338,20 @@ function showPt(p){
 /* ---------- photos (stockées dans IndexedDB) ---------- */
 let PHOTOS=[];
 const DB={db:null,
-  open(){return new Promise((res,rej)=>{if(this.db)return res(this.db);const r=indexedDB.open('sculptex',1);r.onupgradeneeded=()=>r.result.createObjectStore('photos',{keyPath:'id'});r.onsuccess=()=>{this.db=r.result;res(this.db)};r.onerror=()=>rej(r.error)})},
+  /* version 2 : ajoute le magasin « meta » (marqueur de restauration) ; les photos existantes ne sont pas touchées */
+  open(){return new Promise((res,rej)=>{if(this.db)return res(this.db);const r=indexedDB.open('sculptex',2);
+    r.onupgradeneeded=()=>{const db=r.result;if(!db.objectStoreNames.contains('photos'))db.createObjectStore('photos',{keyPath:'id'});if(!db.objectStoreNames.contains('meta'))db.createObjectStore('meta',{keyPath:'id'})};
+    r.onblocked=()=>toast('Une autre fenêtre de Sculptex est ouverte : ferme-la pour accéder aux photos',0,5000);
+    r.onsuccess=()=>{this.db=r.result;this.db.onversionchange=()=>{try{this.db.close()}catch(e){}this.db=null};res(this.db)};r.onerror=()=>rej(r.error)})},
   async tx(mode,fn){const db=await this.open();return new Promise((res,rej)=>{const t=db.transaction('photos',mode);const st=t.objectStore('photos');const q=fn(st);t.oncomplete=()=>res(q&&q.result);t.onerror=()=>rej(t.error)})},
   all(){return this.tx('readonly',s=>s.getAll())},put(p){return this.tx('readwrite',s=>s.put(p))},del(id){return this.tx('readwrite',s=>s.delete(id))},clear(){return this.tx('readwrite',s=>s.clear())},
-  /* remplace tout l'album en UNE transaction : si une écriture échoue, tout est annulé et l'ancien album reste intact */
-  async replaceAll(list){const db=await this.open();return new Promise((res,rej)=>{const t=db.transaction('photos','readwrite'),st=t.objectStore('photos');
+  /* restauration : remplace tout l'album ET écrit le marqueur de l'opération dans UNE transaction.
+     Si une écriture échoue, tout est annulé : ancien album intact et pas de marqueur.
+     Le marqueur présent prouve que la transaction a abouti. list=null : photos inchangées, marqueur seul. */
+  async commitRestore(list,op){const db=await this.open();return new Promise((res,rej)=>{const t=db.transaction(['photos','meta'],'readwrite'),st=t.objectStore('photos'),mt=t.objectStore('meta');
     t.oncomplete=()=>res();t.onabort=()=>rej(t.error||new Error('transaction annulée'));
-    try{st.clear();list.forEach(p=>st.put(p))}catch(e){try{t.abort()}catch(_){}rej(e)}})}
+    try{if(list){st.clear();list.forEach(p=>st.put(p))}mt.put({id:'restore',op,at:new Date().toISOString()})}catch(e){try{t.abort()}catch(_){}rej(e)}})},
+  async mark(){const db=await this.open();return new Promise((res,rej)=>{const t=db.transaction('meta','readonly'),q=t.objectStore('meta').get('restore');t.oncomplete=()=>res(q.result||null);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error)})}
 };
 async function loadPhotos(){try{PHOTOS=(await DB.all()||[]).sort((a,b)=>a.d.localeCompare(b.d)||a.id.localeCompare(b.id))}catch(e){PHOTOS=[]}renderPhotos()}
 let phOpen=false;
@@ -1648,7 +1670,6 @@ async function exportData(){
   let ph=[];try{ph=await DB.all()||[]}catch(e){}
   const b=new Blob([JSON.stringify({...S,photos:ph})],{type:'application/json'});
   const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='sculptex-sauvegarde-'+today()+'.json';a.click();S.lastBackup=today();save();render();toast('Sauvegarde téléchargée')}
-const JRN='sculptex-restore-journal';
 /* contrôle complet du fichier AVANT toute écriture */
 function restoreCheck(d){
   if(!d||typeof d!=='object'||Array.isArray(d))throw new Error('format');
@@ -1656,7 +1677,10 @@ function restoreCheck(d){
   if(d.photos!=null){if(!Array.isArray(d.photos))throw new Error('photos');
     const ids={};d.photos.forEach(p=>{if(!p||typeof p.id!=='string'||!p.id||typeof p.d!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(p.d)||typeof p.src!=='string'||p.src.indexOf('data:image/')!==0||ids[p.id])throw new Error('photo invalide');ids[p.id]=1})}
 }
-function importData(inp){const f=inp.files[0];if(!f)return;inp.value='';const r=new FileReader();
+function importData(inp){const f=inp.files[0];if(!f)return;inp.value='';
+  if(LEGACY){legacyAsk();return}
+  if(RESTORING||RECOVER){toast(RECOVER?RECMSG:'Une restauration est en cours de vérification : réessaie dans un instant',0,6000);return}
+  const r=new FileReader();
   r.onerror=()=>toast('Fichier illisible');
   r.onload=async()=>{
     let d,S2,ph;
@@ -1667,34 +1691,82 @@ function importData(inp){const f=inp.files[0];if(!f)return;inp.value='';const r=
       const nr=S2.sync.revs;Object.keys(oldRevs).forEach(id=>{const o=oldRevs[id],n=nr[id];if(!n||o.rev>=n.rev)nr[id]=Object.assign({},o,{h:'#restauré'})});
     }catch(e){toast('Fichier non valide : rien n\'a été modifié');return}
     if(!confirm('Remplacer les données actuelles par cette sauvegarde ?'))return;
-    const oldS=S,oldStr=ls.get(KEY);let oldPh=null;
-    RESTORING=true;clearTimeout(kcT);
-    const undo=async(why)=>{                       /* retour arrière complet */
-      try{if(oldStr!=null)localStorage.setItem(KEY,oldStr)}catch(e){}
-      S=oldS;DIRTY=false;try{localStorage.removeItem(JRN)}catch(e){}
-      RESTORING=false;try{await loadPhotos()}catch(e){}render();toast(why+' : tes données et tes photos d\'avant sont intactes')};
+    if(RESTORING||RECOVER)return;
+    const op='r'+Date.now().toString(36)+uid(),oldS=S,oldStr=ls.get(KEY),oldDirty=DIRTY;
+    const hadP=kcP;RESTORING=true;clearTimeout(kcT);kcP=false;
+    /* retour arrière : le journal n'est supprimé que si l'ancien état est réellement réécrit */
+    const undo=async(why)=>{
+      S=oldS;let ok=oldStr!=null&&ls.get(KEY)===oldStr;          /* rien n'avait été écrit */
+      if(!ok&&oldStr!=null){try{localStorage.setItem(KEY,oldStr);ok=true}catch(e){}}
+      RESTORING=false;
+      if(ok){DIRTY=oldDirty;try{localStorage.removeItem(JRN)}catch(e){}try{await loadPhotos()}catch(e){}render();toast(why+' : tes données et tes photos d\'avant sont intactes',0,5000);if(hadP)kcSoon();return}
+      RECOVER=true;DIRTY=true;try{await loadPhotos()}catch(e){}render();toast(why+'. '+RECMSG,0,9000)};
+    /* journal : opération + copie de l'ancien état, pour revenir en arrière même si l'appli est fermée en plein milieu */
+    try{localStorage.setItem(JRN,JSON.stringify({op,old:oldStr}))}catch(e){RESTORING=false;toast('Espace insuffisant pour restaurer en sécurité : rien n\'a été modifié',0,5000);return}
     try{
-      /* journal : copie de l'ancien état, pour pouvoir revenir en arrière même si l'appli est fermée en plein milieu */
-      try{localStorage.setItem(JRN,JSON.stringify({old:oldStr,ids:ph?ph.map(p=>p.id):null}))}catch(e){RESTORING=false;toast('Espace insuffisant pour restaurer en sécurité : rien n\'a été modifié');return}
       S=S2;
       if(!persist()){await undo('Restauration impossible (stockage plein)');return}
-      if(ph){try{await DB.replaceAll(ph)}catch(e){await undo('Restauration des photos impossible');return}}
-      try{localStorage.removeItem(JRN)}catch(e){}
+      /* photos + marqueur de l'opération dans la même transaction */
+      try{await DB.commitRestore(ph,op)}catch(e){await undo(ph?'Restauration des photos impossible':'Restauration impossible');return}
     }catch(e){await undo('Restauration interrompue');return}
+    try{localStorage.removeItem(JRN)}catch(e){}
     RESTORING=false;
     await loadPhotos();render();toast('Données restaurées');kcSoon()
   };r.readAsText(f)}
-/* au démarrage : si une restauration a été interrompue, on la termine ou on l'annule, mais jamais à moitié */
+/* au démarrage : une restauration interrompue est terminée ou annulée, jamais laissée à moitié.
+   Seul le marqueur écrit dans la transaction des photos prouve qu'elle a abouti. */
 async function recoverRestore(){
   let j=null;try{j=JSON.parse(localStorage.getItem(JRN)||'null')}catch(e){}
-  if(!j)return;
-  let cur=null;try{cur=(await DB.all()||[]).map(p=>p.id)}catch(e){}
-  const same=j.ids&&cur&&j.ids.length===cur.length&&j.ids.every(id=>cur.indexOf(id)>=0);
-  if(j.ids===null||same){try{localStorage.removeItem(JRN)}catch(e){}return}     /* tout était écrit : on valide */
-  if(j.old!=null){try{localStorage.setItem(KEY,j.old);S=migrate(JSON.parse(j.old));DIRTY=false}catch(e){return}}
-  try{localStorage.removeItem(JRN)}catch(e){}
-  await loadPhotos();render();toast('Restauration interrompue : tes données d\'avant ont été rétablies')
+  if(!j){RESTORING=false;return}
+  if(!j.op&&'ids' in j)return legacyRestore(j);                                                     /* journal laissé par la V32 */
+  let m;try{m=await DB.mark()}catch(e){toast('Vérification de la restauration impossible pour l\'instant : rien n\'est publié',0,5000);return}   /* on ne décide rien sans pouvoir lire le marqueur */
+  if(j.op&&m&&m.op===j.op){try{localStorage.removeItem(JRN)}catch(e){}RESTORING=false;kcSoon();return}        /* transaction confirmée : restauration terminée */
+  /* pas de marqueur de cette opération : la transaction des photos n'a pas abouti, l'album est l'ancien ; on remet les anciennes données */
+  return rollbackJournal(j,'Restauration interrompue : tes données et tes photos d\'avant ont été rétablies');
 }
+/* remet les données d'avant du journal ; le journal n'est supprimé que si elles sont réellement réécrites */
+async function rollbackJournal(j,msg){
+  let oldS0=null;try{oldS0=j.old!=null?migrate(JSON.parse(j.old)):null}catch(e){}
+  if(oldS0)S=oldS0;
+  let ok=j.old!=null&&ls.get(KEY)===j.old;
+  if(!ok&&j.old!=null){try{localStorage.setItem(KEY,j.old);ok=true}catch(e){}}
+  RESTORING=false;
+  if(ok){DIRTY=false;try{localStorage.removeItem(JRN)}catch(e){}await loadPhotos();render();toast(msg,0,6000);kcSoon();return}
+  RECOVER=true;DIRTY=true;await loadPhotos();render();toast(RECMSG,0,9000)
+}
+/* Journal V32 : {old, ids}, sans marqueur. La V32 écrivait les nouvelles données, puis remplaçait l'album en UNE transaction
+   (vider + écrire les photos de la sauvegarde), puis supprimait le journal. On ne tranche que lorsque c'est certain. */
+async function legacyRestore(j){
+  let cur;try{cur=(await DB.all()||[]).map(p=>p.id)}catch(e){toast('Vérification de la restauration impossible pour l\'instant : rien n\'est publié',0,5000);return}
+  const fin=msg=>{try{localStorage.removeItem(JRN)}catch(e){}RESTORING=false;render();if(msg)toast(msg,0,5000);kcSoon()};
+  /* rien n'a été écrit, ou sauvegarde sans photos (album jamais touché) : l'état présent est cohérent */
+  if(j.old!=null&&ls.get(KEY)===j.old)return fin('');
+  if(!Array.isArray(j.ids))return fin('Restauration terminée');
+  const a=cur.slice().sort().join('\n'),b=j.ids.slice().sort().join('\n');
+  /* l'album ne correspond pas à la sauvegarde : la transaction n'a pas été validée, l'album est l'ancien → données d'avant */
+  if(a!==b)return rollbackJournal(j,'Restauration interrompue : tes données et tes photos d\'avant ont été rétablies');
+  /* sauvegarde sans aucune photo et album vide : identique dans les deux cas */
+  if(!j.ids.length)return fin('Restauration terminée');
+  /* l'album a les identifiants de la sauvegarde : soit la transaction a abouti, soit l'ancien album avait les mêmes identifiants.
+     Le journal V32 ne permet pas de trancher : on garde les deux états (données restaurées + données d'avant dans le journal),
+     on ne publie rien et on te demande. */
+  LEGACY=j;RESTORING=true;render();legacyAsk()
+}
+function legacySum(x){if(!x||!Array.isArray(x.weights))return '–';const w=x.weights.slice().sort((p,q)=>p.d.localeCompare(q.d)),l=w[w.length-1];
+  return (l?'dernière pesée le '+fmtD(l.d)+' : '+fr(l.kg)+' kg':'aucune pesée')+' · '+Object.keys(x.log||{}).length+' jours notés'}
+function legacyAsk(){const j=LEGACY;if(!j)return;let o=null;try{o=JSON.parse(j.old)}catch(e){}
+  dlgOpen('<h2>Restauration à terminer</h2><div class="mut" style="line-height:1.5">Une restauration commencée avec l\'ancienne version de Sculptex a été interrompue. Les photos actuelles ('+PHOTOS.length+') sont gardées. Choisis les données qui vont avec elles. Rien n\'est envoyé à Fitness tant que tu n\'as pas choisi.</div>'+
+   '<button class="btn pri" style="width:100%;margin-top:14px" onclick="legacyPick(\'keep\')">Garder les données restaurées<br><small>'+esc(legacySum(S))+'</small></button>'+
+   '<button class="btn" style="width:100%;margin-top:8px" onclick="legacyPick(\'old\')">Revenir aux données d\'avant<br><small>'+esc(legacySum(o))+'</small></button>'+
+   '<button class="btn" style="width:100%;margin-top:8px" onclick="dlgClose()">Plus tard</button>')}
+function legacyPick(c){const j=LEGACY;if(!j)return;dlgClose();
+  if(c==='keep'){LEGACY=null;try{localStorage.removeItem(JRN)}catch(e){}RESTORING=false;render();toast('Données restaurées gardées',0,3000);kcSoon();return}
+  let o;try{o=migrate(JSON.parse(j.old))}catch(e){toast('Données d\'avant illisibles : garde les données restaurées',0,5000);return}
+  LEGACY=null;RESTORING=false;S=o;
+  if(ls.get(KEY)===j.old||persist()){DIRTY=false;try{localStorage.removeItem(JRN)}catch(e){}render();toast('Données d\'avant rétablies',0,3000);kcSoon();return}
+  /* stockage plein : ton choix est noté dans un journal sans marqueur, pour que le démarrage suivant termine le retour arrière */
+  try{localStorage.setItem(JRN,JSON.stringify({op:'rchoix'+Date.now().toString(36),old:j.old}))}catch(e){}
+  RECOVER=true;DIRTY=true;render();toast(RECMSG,0,9000)}
 
 function dlgOpen(h){const d=$('dlg');d.innerHTML=h;if(!d.open)d.showModal();const f=document.activeElement;if(f&&f.type==='date')f.blur()}
 function dlgClose(){$('dlg').close()}
@@ -1702,8 +1774,8 @@ $('dlg').addEventListener('close',()=>$('dlg').classList.remove('full'));
 $('dlg').addEventListener('close',()=>{stopScan();CTX=null});
 
 let lastDay=today();
-setInterval(()=>{if(today()!==lastDay){lastDay=today();render()}},60000);
-document.addEventListener('visibilitychange',()=>{if(document.hidden){if(phOpen)togPhotos(false)}else{kcRead();render();kcSoon()}});
+setInterval(()=>{if(today()!==lastDay){lastDay=today();render()}if(RECOVER)persist();if(!RESTORING&&(DIRTY||S.sync.pubFail))kcSoon()},60000);
+document.addEventListener('visibilitychange',()=>{if(document.hidden){if(phOpen)togPhotos(false)}else{if(RECOVER&&!persist())toast(RECMSG,0,7000);kcRead();render();kcSoon()}});
 window.addEventListener('storage',e=>{if(e.key===KC.inKey){kcRead();renderSync()}});
 document.addEventListener('dblclick',e=>e.preventDefault());
 buildHeroes();showTab(curTab,0);setRange(30);render();loadPhotos().then(recoverRestore);autoAdjust();

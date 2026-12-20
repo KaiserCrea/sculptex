@@ -513,7 +513,11 @@ let S;
 try{S=JSON.parse(ls.get(KEY))}catch(e){}
 if(!S)S=defaults();
 S=migrate(S);
-const save=()=>{try{const H=S.tHist||(S.tHist=[]),js=JSON.stringify(S.targets),l=H[H.length-1];if(!l||JSON.stringify(l.t)!==js){if(l&&l.d===today())l.t=JSON.parse(js);else H.push({d:today(),t:JSON.parse(js)})}localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast('Enregistrement impossible')}kcSoon()};
+/* DIRTY = la mémoire contient des changements que le stockage n'a pas acceptés.
+   Rien n'est publié vers Fitness tant que DIRTY est vrai : on ne publie que ce qui est réellement enregistré. */
+let DIRTY=false,RESTORING=false;
+function persist(){try{localStorage.setItem(KEY,JSON.stringify(S));DIRTY=false;return true}catch(e){DIRTY=true;return false}}
+const save=()=>{try{const H=S.tHist||(S.tHist=[]),js=JSON.stringify(S.targets),l=H[H.length-1];if(!l||JSON.stringify(l.t)!==js){if(l&&l.d===today())l.t=JSON.parse(js);else H.push({d:today(),t:JSON.parse(js)})}}catch(e){}if(persist())kcSoon();else toast('Enregistrement impossible : espace insuffisant')};
 save();
 const cur=()=>S.phases[S.phases.length-1];
 
@@ -674,6 +678,8 @@ function kcDevice(){let d=null;try{d=localStorage.getItem(KC.devKey)}catch(e){}i
 const kcPhase=p=>p==='masse'?'construction':p;
 const kcR=(x,n)=>x==null?null:Math.round(x*Math.pow(10,n))/Math.pow(10,n);
 function kcMonday(dk){const x=parseD(dk),w=(x.getDay()+6)%7;return dkey(new Date(x.getFullYear(),x.getMonth(),x.getDate()-w))}
+/* journée « complète » : au moins 60 % de l'objectif de CE jour (historique des objectifs) ; sans historique, seuil de 1000 kcal comme pour le calcul de l'entretien */
+function kcDayFull(d,kcal,target){return target?kcal>=0.6*target:kcal>=1000}
 /* état actuel de Sculptex → enregistrements (sans métadonnées) */
 function kcBuild(){
   const R=[];
@@ -684,7 +690,7 @@ function kcBuild(){
   S.phases.forEach(p=>R.push({id:'sculptex:phase:'+p.start,type:'phase',date:p.start,data:{phase:kcPhase(p.p),start:p.start}}));
   Object.keys(S.log).forEach(d=>{const t=dayTot(d);if(!t.n)return;const tg=tgtOn(d);
     const known=!S.tHistFrom||d>=S.tHistFrom;
-    R.push({id:'sculptex:nutrition:'+d,type:'nutrition',date:d,data:{kcal:Math.round(t.k),protein_g:Math.round(t.p),target_kcal:known?tg.k:null,target_protein_g:known?tg.p:null,ecart:known?isEcart(d):null,logged:d<today()}})});
+    R.push({id:'sculptex:nutrition:'+d,type:'nutrition',date:d,data:{kcal:Math.round(t.k),protein_g:Math.round(t.p),target_kcal:known?tg.k:null,target_protein_g:known?tg.p:null,ecart:known?isEcart(d):null,logged:d<today()&&kcDayFull(d,t.k,known?tg.k:null)}})});
   (S.meas||[]).forEach(e=>MS.forEach(([k,,sd])=>(sd?[[k+'_l','left'],[k+'_r','right']]:[[k,'bilateral']]).forEach(([key,side])=>{if(e[key]!=null)R.push({id:'sculptex:measure:'+e.d+':'+k+':'+side,type:'measure',date:e.d,data:{site:k,side,cm:e[key]}})})));
   /* énergie : la semaine en cours est recalculée, les semaines passées sont conservées telles quelles */
   const sy=S.sync,mon=kcMonday(today()),R0=tdeeReal(),ph=cur().p;
@@ -694,8 +700,11 @@ function kcBuild(){
 }
 /* compare avec les versions déjà publiées : rev +1 seulement si la donnée change ; disparu → suppression logique */
 function kcSync(){
+  if(RESTORING)return false;
+  if(DIRTY&&!persist()){S.sync.err='Stockage plein : rien n\'est publié tant que l\'enregistrement échoue';return false}
+  const sy0=S.sync,bk=JSON.stringify({r:sy0.revs,e:sy0.energy,o:sy0.lastOut,n:sy0.nOut,x:sy0.err});
   try{
-    const sy=S.sync,dev=kcDevice(),now=new Date().toISOString(),cur0=kcBuild(),seen={},out=[];
+    const sy=S.sync,dev=kcDevice(),now=new Date().toISOString(),cur0=kcBuild(),seen={},out=[];sy.err=null;
     cur0.forEach(r=>{seen[r.id]=1;const h=JSON.stringify(r.data),m=sy.revs[r.id];
       if(!m||m.h!==h||m.del)sy.revs[r.id]={h,rev:(m?m.rev:0)+1,u:now,dev,type:r.type,date:r.date,del:false};
       const M=sy.revs[r.id];out.push({id:r.id,type:r.type,date:r.date,updated_at:M.u,rev:M.rev,device_id:M.dev,deleted:false,data:r.data})});
@@ -703,11 +712,15 @@ function kcSync(){
       if(!m.del)sy.revs[id]={h:'',rev:m.rev+1,u:now,dev,type:m.type,date:m.date,del:true};
       const M=sy.revs[id];out.push({id,type:M.type,date:M.date,updated_at:M.u,rev:M.rev,device_id:M.dev,deleted:true,data:{}})});
     const env={schema:KC.schema,version:KC.version,source:KC.src,device_id:dev,generated_at:now,records:out};
-    localStorage.setItem(KC.outKey,JSON.stringify(env));sy.lastOut=now;sy.nOut=out.length;
+    sy.lastOut=now;sy.nOut=out.length;
+    /* 1) on enregistre d'abord les révisions ; si le stockage refuse, on revient en arrière et on ne publie rien */
+    if(!persist()){const b=JSON.parse(bk);sy.revs=b.r;sy.energy=b.e;sy.lastOut=b.o;sy.nOut=b.n;sy.err='Stockage plein : publication suspendue';DIRTY=false;return false}
+    /* 2) puis on publie */
+    localStorage.setItem(KC.outKey,JSON.stringify(env));
   }catch(e){S.sync.err='Envoi : '+e.message}
-  kcRead();
+  kcRead();return true;
 }
-var kcT=null;function kcSoon(){clearTimeout(kcT);kcT=setTimeout(()=>{kcSync();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}if(curTab==='set')renderSync()},1200)}
+var kcT=null;function kcSoon(){clearTimeout(kcT);kcT=setTimeout(()=>{kcSync();if(curTab==='set')renderSync()},1200)}
 /* départage commun : rev, puis updated_at, puis device_id */
 function kcTs(x){const t=Date.parse(x);return isNaN(t)?null:t}
 function kcNewer(a,b){if(!b)return true;if(a.rev!==b.rev)return a.rev>b.rev;const ta=kcTs(a.updated_at),tb=kcTs(b.updated_at);if(ta!==tb)return ta>tb;
@@ -745,7 +758,7 @@ function renderSync(){
     (sy.inSeen?'<div class="mut" style="font-size:12px;margin-top:4px">Dernière publication Fitness : '+hm(sy.inGen)+(Object.keys(byT).length?' · '+Object.entries(byT).map(([t,n])=>t+' '+n).join(', '):'')+'</div>':'<div class="mut" style="font-size:12px;margin-top:4px">Fitness doit être hébergée sur kaisercrea.github.io et installée dans le même navigateur (Chrome).</div>')+
     (sy.inErr||sy.err?'<div style="color:var(--orange);font-size:12px;margin-top:4px">'+esc(sy.inErr||sy.err)+'</div>':'');
 }
-function syncNow(){kcSync();save();renderSync();toast(S.sync.inSeen?'Synchronisé avec Fitness':'Publié · Fitness pas encore trouvée')}
+function syncNow(){if(!kcSync()){renderSync();toast(RESTORING?'Restauration en cours':'Stockage plein : rien n\'est publié');return}save();renderSync();toast(S.sync.inSeen?'Synchronisé avec Fitness':'Publié · Fitness pas encore trouvée')}
 
 /* ---------- mensurations ---------- */
 const MS=[['arm','Bras',1,2],['thigh','Cuisses',1,4],['calf','Mollets',1,2],['chest','Poitrine',0,4],['shoulders','Épaules',0,4],['hips','Hanches',0,4]];
@@ -1312,7 +1325,11 @@ let PHOTOS=[];
 const DB={db:null,
   open(){return new Promise((res,rej)=>{if(this.db)return res(this.db);const r=indexedDB.open('sculptex',1);r.onupgradeneeded=()=>r.result.createObjectStore('photos',{keyPath:'id'});r.onsuccess=()=>{this.db=r.result;res(this.db)};r.onerror=()=>rej(r.error)})},
   async tx(mode,fn){const db=await this.open();return new Promise((res,rej)=>{const t=db.transaction('photos',mode);const st=t.objectStore('photos');const q=fn(st);t.oncomplete=()=>res(q&&q.result);t.onerror=()=>rej(t.error)})},
-  all(){return this.tx('readonly',s=>s.getAll())},put(p){return this.tx('readwrite',s=>s.put(p))},del(id){return this.tx('readwrite',s=>s.delete(id))},clear(){return this.tx('readwrite',s=>s.clear())}
+  all(){return this.tx('readonly',s=>s.getAll())},put(p){return this.tx('readwrite',s=>s.put(p))},del(id){return this.tx('readwrite',s=>s.delete(id))},clear(){return this.tx('readwrite',s=>s.clear())},
+  /* remplace tout l'album en UNE transaction : si une écriture échoue, tout est annulé et l'ancien album reste intact */
+  async replaceAll(list){const db=await this.open();return new Promise((res,rej)=>{const t=db.transaction('photos','readwrite'),st=t.objectStore('photos');
+    t.oncomplete=()=>res();t.onabort=()=>rej(t.error||new Error('transaction annulée'));
+    try{st.clear();list.forEach(p=>st.put(p))}catch(e){try{t.abort()}catch(_){}rej(e)}})}
 };
 async function loadPhotos(){try{PHOTOS=(await DB.all()||[]).sort((a,b)=>a.d.localeCompare(b.d)||a.id.localeCompare(b.id))}catch(e){PHOTOS=[]}renderPhotos()}
 let phOpen=false;
@@ -1631,12 +1648,53 @@ async function exportData(){
   let ph=[];try{ph=await DB.all()||[]}catch(e){}
   const b=new Blob([JSON.stringify({...S,photos:ph})],{type:'application/json'});
   const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='sculptex-sauvegarde-'+today()+'.json';a.click();S.lastBackup=today();save();render();toast('Sauvegarde téléchargée')}
-function importData(inp){const f=inp.files[0];if(!f)return;const r=new FileReader();r.onload=async()=>{try{const d=JSON.parse(r.result);if(!d.foods||!d.weights||!d.phases)throw 0;if(!confirm('Remplacer les données actuelles par cette sauvegarde ?'))return;
-  const ph=d.photos||null;delete d.photos;const oldRevs=(S.sync&&S.sync.revs)||{};S=migrate(d);
-  /* synchro : les numéros de révision ne reculent jamais après une restauration, sinon Fitness ignorerait les données restaurées */
-  const nr=S.sync.revs;Object.keys(oldRevs).forEach(id=>{const o=oldRevs[id],n=nr[id];if(!n||o.rev>=n.rev)nr[id]=Object.assign({},o,{h:'#restauré'})});save();
-  if(ph){await DB.clear();for(const p of ph)await DB.put(p);await loadPhotos()}
-  render();toast('Données restaurées')}catch(e){toast('Fichier non valide')}};r.readAsText(f);inp.value=''}
+const JRN='sculptex-restore-journal';
+/* contrôle complet du fichier AVANT toute écriture */
+function restoreCheck(d){
+  if(!d||typeof d!=='object'||Array.isArray(d))throw new Error('format');
+  if(!Array.isArray(d.foods)||!Array.isArray(d.weights)||!Array.isArray(d.phases)||!d.phases.length)throw new Error('données');
+  if(d.photos!=null){if(!Array.isArray(d.photos))throw new Error('photos');
+    const ids={};d.photos.forEach(p=>{if(!p||typeof p.id!=='string'||!p.id||typeof p.d!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(p.d)||typeof p.src!=='string'||p.src.indexOf('data:image/')!==0||ids[p.id])throw new Error('photo invalide');ids[p.id]=1})}
+}
+function importData(inp){const f=inp.files[0];if(!f)return;inp.value='';const r=new FileReader();
+  r.onerror=()=>toast('Fichier illisible');
+  r.onload=async()=>{
+    let d,S2,ph;
+    try{d=JSON.parse(r.result);restoreCheck(d);ph=d.photos||null;delete d.photos;
+      /* le nouvel état est entièrement construit en mémoire, sans toucher à l'état actuel */
+      const oldRevs=(S.sync&&S.sync.revs)||{};S2=migrate(d);
+      /* synchro : les numéros de révision ne reculent jamais après une restauration, sinon Fitness ignorerait les données restaurées */
+      const nr=S2.sync.revs;Object.keys(oldRevs).forEach(id=>{const o=oldRevs[id],n=nr[id];if(!n||o.rev>=n.rev)nr[id]=Object.assign({},o,{h:'#restauré'})});
+    }catch(e){toast('Fichier non valide : rien n\'a été modifié');return}
+    if(!confirm('Remplacer les données actuelles par cette sauvegarde ?'))return;
+    const oldS=S,oldStr=ls.get(KEY);let oldPh=null;
+    RESTORING=true;clearTimeout(kcT);
+    const undo=async(why)=>{                       /* retour arrière complet */
+      try{if(oldStr!=null)localStorage.setItem(KEY,oldStr)}catch(e){}
+      S=oldS;DIRTY=false;try{localStorage.removeItem(JRN)}catch(e){}
+      RESTORING=false;try{await loadPhotos()}catch(e){}render();toast(why+' : tes données et tes photos d\'avant sont intactes')};
+    try{
+      /* journal : copie de l'ancien état, pour pouvoir revenir en arrière même si l'appli est fermée en plein milieu */
+      try{localStorage.setItem(JRN,JSON.stringify({old:oldStr,ids:ph?ph.map(p=>p.id):null}))}catch(e){RESTORING=false;toast('Espace insuffisant pour restaurer en sécurité : rien n\'a été modifié');return}
+      S=S2;
+      if(!persist()){await undo('Restauration impossible (stockage plein)');return}
+      if(ph){try{await DB.replaceAll(ph)}catch(e){await undo('Restauration des photos impossible');return}}
+      try{localStorage.removeItem(JRN)}catch(e){}
+    }catch(e){await undo('Restauration interrompue');return}
+    RESTORING=false;
+    await loadPhotos();render();toast('Données restaurées');kcSoon()
+  };r.readAsText(f)}
+/* au démarrage : si une restauration a été interrompue, on la termine ou on l'annule, mais jamais à moitié */
+async function recoverRestore(){
+  let j=null;try{j=JSON.parse(localStorage.getItem(JRN)||'null')}catch(e){}
+  if(!j)return;
+  let cur=null;try{cur=(await DB.all()||[]).map(p=>p.id)}catch(e){}
+  const same=j.ids&&cur&&j.ids.length===cur.length&&j.ids.every(id=>cur.indexOf(id)>=0);
+  if(j.ids===null||same){try{localStorage.removeItem(JRN)}catch(e){}return}     /* tout était écrit : on valide */
+  if(j.old!=null){try{localStorage.setItem(KEY,j.old);S=migrate(JSON.parse(j.old));DIRTY=false}catch(e){return}}
+  try{localStorage.removeItem(JRN)}catch(e){}
+  await loadPhotos();render();toast('Restauration interrompue : tes données d\'avant ont été rétablies')
+}
 
 function dlgOpen(h){const d=$('dlg');d.innerHTML=h;if(!d.open)d.showModal();const f=document.activeElement;if(f&&f.type==='date')f.blur()}
 function dlgClose(){$('dlg').close()}
@@ -1648,7 +1706,7 @@ setInterval(()=>{if(today()!==lastDay){lastDay=today();render()}},60000);
 document.addEventListener('visibilitychange',()=>{if(document.hidden){if(phOpen)togPhotos(false)}else{kcRead();render();kcSoon()}});
 window.addEventListener('storage',e=>{if(e.key===KC.inKey){kcRead();renderSync()}});
 document.addEventListener('dblclick',e=>e.preventDefault());
-buildHeroes();showTab(curTab,0);setRange(30);render();loadPhotos();autoAdjust();
+buildHeroes();showTab(curTab,0);setRange(30);render();loadPhotos().then(recoverRestore);autoAdjust();
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)autoAdjust()});
 if('serviceWorker' in navigator){
   const hadCtrl=!!navigator.serviceWorker.controller;let reloaded=false;

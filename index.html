@@ -88,13 +88,13 @@ nav button.on{color:var(--gold);background:radial-gradient(ellipse at 50% 0%,rgb
 .hrow{display:flex;align-items:center;gap:10px;width:100%;background:none;border:none;border-bottom:1px solid var(--line2);padding:12px 0;text-align:left}
 .hrow:last-child{border-bottom:none}
 .hd{width:62px;flex-shrink:0;font-family:var(--serif);font-weight:700;color:var(--gold2);font-size:15px}
-.hv{flex:1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.hv{flex:1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
 .hv>span{display:flex;flex-direction:column;align-items:flex-end;font-size:15px;color:var(--txt);white-space:nowrap}
 .hv small{font-size:12px;margin-top:2px;color:var(--mut)}
 .hv .e{color:var(--line2)}
 .hcap{display:flex;gap:10px;padding:0 0 4px;font-size:12px;color:var(--mut)}
 .hcap>span:first-child{width:62px;flex-shrink:0}
-.hcap>div{flex:1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;text-align:right}
+.hcap>div{flex:1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;text-align:right}
 .alert{border-radius:14px;padding:12px 14px;margin-bottom:12px;font-size:14px;border:1px solid}
 .alert.warn{background:rgba(60,38,10,.85);color:#ffd398;border-color:#6a4516}
 .alert.info{background:rgba(30,25,14,.85);color:var(--gold2);border-color:rgba(233,194,122,.3)}
@@ -135,6 +135,8 @@ details p{font-size:14px;color:var(--mut);line-height:1.55;margin:8px 0}
 .ph img{width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:10px;border:1px solid rgba(233,194,122,.3)}
 .ph div{position:relative}
 .ph small{position:absolute;left:6px;bottom:6px;font-size:11px;background:rgba(0,0,0,.65);padding:2px 6px;border-radius:8px;color:var(--gold2)}
+.phday{width:100%;text-align:left;margin-top:8px}
+.ph select{width:100%;margin-top:4px;font-size:13px;padding:6px}
 .cmp{position:relative;width:100%;aspect-ratio:3/4;border-radius:14px;overflow:hidden;border:1px solid rgba(233,194,122,.4);background:#000}
 .cmp img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .cmp .ln{position:absolute;top:0;bottom:0;width:2px;background:var(--gold);box-shadow:0 0 8px var(--gold)}
@@ -245,18 +247,18 @@ video{width:100%;border-radius:14px;background:#000;max-height:46vh;object-fit:c
       <div style="display:flex;justify-content:space-between;align-items:baseline"><h2>Évolution du poids</h2><button class="dtl" onclick="openChart()">Détails ›</button></div>
       <div class="seg"><button data-r="30" onclick="setRange(30)">1 mois</button><button data-r="90" onclick="setRange(90)">3 mois</button><button data-r="365" onclick="setRange(365)">1 an</button></div>
       <div id="chart" style="margin-top:10px" onclick="openChart()"></div>
-      <div class="mut" style="margin-top:2px;font-size:12px">Courbe de tendance : ta moyenne lissée, sans les variations d'eau.</div>
+      <div class="mut" id="chartInfo" style="margin-top:2px;font-size:13px"></div>
     </div>
     <div class="card">
       <h2>Photos avant/après</h2>
-      <div class="mut" style="margin-bottom:10px">Une photo par mois, même lumière, même pose. Elles restent sur ton téléphone.</div>
+      <div class="mut" style="margin-bottom:10px">Une séance par mois : face, profils, dos. Même lumière, même pose. Elles restent sur ton téléphone.</div>
       <div class="grid2" style="margin-bottom:12px">
-        <button class="btn pri" onclick="document.getElementById('phIn').click()">+ Ajouter une photo</button>
+        <button class="btn pri" onclick="document.getElementById('phIn').click()">+ Ajouter des photos</button>
         <button class="btn" onclick="openCompare()">Comparer</button>
       </div>
-      <input type="file" id="phIn" accept="image/*" style="display:none" onchange="addPhoto(this)">
+      <input type="file" id="phIn" accept="image/*" multiple style="display:none" onchange="addPhoto(this)">
       <button class="btn" id="phTog" style="width:100%;text-align:left" onclick="togPhotos()">📁 Photos</button>
-      <div class="ph" id="phGrid" style="display:none;margin-top:10px"></div>
+      <div id="phGrid" style="display:none;margin-top:10px"></div>
     </div>
     <div class="card">
       <h2>Historique</h2>
@@ -1294,7 +1296,7 @@ function chartSVG(range,det){
     if(P2.length>1)g+='<path d="'+smoothPath(P2.map(p=>[x(p.d),y(p.kg)]))+'" fill="none" stroke="#d8cfbd" stroke-width="1.4" opacity=".45" stroke-linejoin="round"/>'}
   g+='<path d="'+curve+'" fill="none" stroke="url(#gl'+(det?'d':'')+')" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>';
   const L=tr[tr.length-1],lx=x(L.d),ly=y(L.kg);
-  g+='<circle cx="'+lx+'" cy="'+ly+'" r="6" fill="#f7dc9c" opacity=".25"/><circle cx="'+lx+'" cy="'+ly+'" r="3.5" fill="#fff1c9"/><text id="'+(det?'dLbl':'sLbl')+'" x="'+Math.min(lx,W-4)+'" y="'+Math.max(10,ly-10)+'" text-anchor="end" fill="#f7dc9c" font-size="11" font-weight="700">'+fr(L.kg)+' kg</text>';
+  g+='<circle cx="'+lx+'" cy="'+ly+'" r="6" fill="#f7dc9c" opacity=".25"/><circle cx="'+lx+'" cy="'+ly+'" r="3.5" fill="#fff1c9"/>'+(det?'<text id="dLbl" x="'+Math.min(lx,W-4)+'" y="'+Math.max(10,ly-10)+'" text-anchor="end" fill="#f7dc9c" font-size="11" font-weight="700">'+fr(L.kg)+' kg</text>':'');
   if(det)g+='<line id="dGuide" y1="'+top+'" y2="'+B+'" stroke="#fff1c9" stroke-width="0.8" opacity="0"/><circle id="dDot" r="4.5" fill="none" stroke="#fff1c9" stroke-width="1.5" opacity="0"/>';
   const k=det?'d':'';
   const svg='<svg viewBox="0 0 '+W+' '+H+'" width="100%"'+(det?' id="dSvg" style="touch-action:none"':'')+'><defs><linearGradient id="ga'+k+'" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e9c27a" stop-opacity=".32"/><stop offset="1" stop-color="#e9c27a" stop-opacity="0"/></linearGradient><linearGradient id="gl'+k+'" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#b98a3c"/><stop offset="1" stop-color="#fff1c9"/></linearGradient></defs>'+g+'</svg>';
@@ -1303,6 +1305,9 @@ function chartSVG(range,det){
 function drawChart(){
   const el=$('chart'),r=chartSVG(RANGE,false);
   el.innerHTML=r?r.svg:'<div class="mut" style="padding:24px 0;text-align:center">La courbe apparaîtra après 2 pesées.</div>';
+  const W=S.weights.slice().sort((a,b)=>a.d.localeCompare(b.d)),lw=W[W.length-1],inf=$('chartInfo');
+  if(inf)inf.innerHTML=(r?'Tendance <b style="color:var(--gold2)">'+fr(r.C.tr[r.C.tr.length-1].kg)+' kg</b>':'')+
+    (lw?(r?' · ':'')+'Dernière pesée <b style="color:var(--txt)">'+fr(lw.kg)+' kg</b>'+(isWater(lw.d)?' 💧':'')+' <span style="white-space:nowrap">('+fmtD(lw.d)+')</span>':'');
 }
 /* ---------- graphique détaillé (plein écran) ---------- */
 let DRANGE=null,DCH=null;
@@ -1344,6 +1349,8 @@ const DB={db:null,
     r.onblocked=()=>toast('Une autre fenêtre de Sculptex est ouverte : ferme-la pour accéder aux photos',0,5000);
     r.onsuccess=()=>{this.db=r.result;this.db.onversionchange=()=>{try{this.db.close()}catch(e){}this.db=null};res(this.db)};r.onerror=()=>rej(r.error)})},
   async tx(mode,fn){const db=await this.open();return new Promise((res,rej)=>{const t=db.transaction('photos',mode);const st=t.objectStore('photos');const q=fn(st);t.oncomplete=()=>res(q&&q.result);t.onerror=()=>rej(t.error)})},
+  /* plusieurs photos d'une séance en une seule transaction : toutes ou aucune */
+  async putMany(list){const db=await this.open();return new Promise((res,rej)=>{const t=db.transaction('photos','readwrite'),st=t.objectStore('photos');t.oncomplete=()=>res();t.onabort=()=>rej(t.error||new Error('annulé'));try{list.forEach(p=>st.put(p))}catch(e){try{t.abort()}catch(_){}rej(e)}})},
   all(){return this.tx('readonly',s=>s.getAll())},put(p){return this.tx('readwrite',s=>s.put(p))},del(id){return this.tx('readwrite',s=>s.delete(id))},clear(){return this.tx('readwrite',s=>s.clear())},
   /* restauration : remplace tout l'album ET écrit le marqueur de l'opération dans UNE transaction.
      Si une écriture échoue, tout est annulé : ancien album intact et pas de marqueur.
@@ -1354,42 +1361,84 @@ const DB={db:null,
   async mark(){const db=await this.open();return new Promise((res,rej)=>{const t=db.transaction('meta','readonly'),q=t.objectStore('meta').get('restore');t.oncomplete=()=>res(q.result||null);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error)})}
 };
 async function loadPhotos(){try{PHOTOS=(await DB.all()||[]).sort((a,b)=>a.d.localeCompare(b.d)||a.id.localeCompare(b.id))}catch(e){PHOTOS=[]}renderPhotos()}
-let phOpen=false;
-function togPhotos(o){phOpen=o===undefined?!phOpen:o;renderPhotos()}
+let phOpen=false,phDay=null,NEWPH=[];
+const POSES=[['face','Face'],['gauche','Profil gauche'],['droite','Profil droit'],['dos','Dos']];
+const poseN=k=>(POSES.find(x=>x[0]===k)||[0,''])[1];
+const poseI=p=>{const i=POSES.findIndex(x=>x[0]===p.pose);return i<0?9:i};
+const dLong=d=>parseD(d).toLocaleDateString('fr-FR',{day:'numeric',month:'long',year:'numeric'});
+/* séances = photos regroupées par date, poses dans l'ordre face, gauche, droite, dos */
+function phSessions(){const m={};PHOTOS.forEach(p=>{(m[p.d]=m[p.d]||[]).push(p)});
+  return Object.keys(m).sort().map(d=>({d,list:m[d].sort((a,b)=>poseI(a)-poseI(b)||a.id.localeCompare(b.id))}))}
+function togPhotos(o){phOpen=o===undefined?!phOpen:o;if(!phOpen)phDay=null;renderPhotos()}
+function togDay(d){phDay=phDay===d?null:d;renderPhotos()}
 function renderPhotos(){
   const tg=$('phTog');if(tg)tg.textContent=(phOpen?'📂 Photos ('+PHOTOS.length+') · fermer':'📁 Photos ('+PHOTOS.length+') ›');
   $('phGrid').style.display=phOpen?'':'none';
   if(!phOpen){$('phGrid').innerHTML='';return}
-  $('phGrid').innerHTML=PHOTOS.length?PHOTOS.slice().reverse().map(p=>'<div><img src="'+p.src+'" alt="" onclick="photoMenu(\''+p.id+'\')"><small>'+fmtD(p.d)+'</small></div>').join(''):'<div class="mut" style="grid-column:1/-1">Aucune photo pour l\'instant.</div>';
+  const ss=phSessions().reverse();
+  $('phGrid').innerHTML=ss.length?ss.map(x=>'<button class="btn phday" onclick="togDay(\''+x.d+'\')">'+(phDay===x.d?'📂 ':'📁 ')+dLong(x.d)+' ('+x.list.length+')'+(phDay===x.d?'':' ›')+'</button>'+
+    (phDay===x.d?'<div class="ph" style="margin-top:8px">'+x.list.map(p=>'<div><img src="'+p.src+'" alt="" onclick="photoMenu(\''+p.id+'\')">'+(p.pose?'<small>'+poseN(p.pose)+'</small>':'')+'</div>').join('')+'</div>':'')).join('')
+    :'<div class="mut">Aucune photo pour l\'instant.</div>';
 }
-function addPhoto(inp){
-  const f=inp.files[0];inp.value='';if(!f)return;
-  const img=new Image(),url=URL.createObjectURL(f);
-  img.onload=async()=>{
-    const M=1000,sc=Math.min(1,M/Math.max(img.width,img.height));
-    const c=document.createElement('canvas');c.width=Math.round(img.width*sc);c.height=Math.round(img.height*sc);
-    c.getContext('2d').drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(url);
-    const p={id:Date.now()+'-'+uid(),d:today(),src:c.toDataURL('image/jpeg',0.82)};
-    try{await DB.put(p);await loadPhotos();vib();toast('Photo ajoutée au dossier')}catch(e){toast('Photo non enregistrée : mémoire pleine ?')}
-  };
-  img.onerror=()=>toast('Image illisible');img.src=url;
+function phRead(f){return new Promise(res=>{const img=new Image(),url=URL.createObjectURL(f);
+  img.onload=()=>{const M=1000,sc=Math.min(1,M/Math.max(img.width,img.height));const c=document.createElement('canvas');c.width=Math.round(img.width*sc);c.height=Math.round(img.height*sc);
+    c.getContext('2d').drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(url);res(c.toDataURL('image/jpeg',0.82))};
+  img.onerror=()=>{URL.revokeObjectURL(url);res(null)};img.src=url})}
+/* sélection multiple → écran de séance : une date, une pose par photo (pré-remplie dans l'ordre de sélection) */
+async function addPhoto(inp){
+  const fs=[...inp.files].slice(0,8);inp.value='';if(!fs.length)return;
+  toast('Préparation des photos…');
+  const srcs=(await Promise.all(fs.map(phRead))).filter(Boolean);
+  if(!srcs.length){toast('Image illisible');return}
+  NEWPH=srcs.map((src,i)=>({src,pose:POSES[i]?POSES[i][0]:''}));
+  phSessionDlg(today());
+}
+function phSessionDlg(d){
+  const opt=sel=>POSES.map(([k,n])=>'<option value="'+k+'"'+(k===sel?' selected':'')+'>'+n+'</option>').join('')+'<option value=""'+(sel?'':' selected')+'>Sans pose</option>';
+  dlgOpen('<h2>Nouvelle séance photo</h2><label>Date</label><input id="npD" type="date" value="'+d+'" max="'+today()+'">'+
+   '<div class="mut" style="margin:10px 0 6px">Vérifie la pose de chaque photo.</div>'+
+   '<div class="ph">'+NEWPH.map((p,i)=>'<div><img src="'+p.src+'" alt=""><select onchange="NEWPH['+i+'].pose=this.value">'+opt(p.pose)+'</select></div>').join('')+'</div>'+
+   '<div class="row" style="margin-top:14px"><button class="btn" onclick="NEWPH=[];dlgClose()">Annuler</button><button class="btn pri" onclick="savePhSession()">Enregistrer</button></div>');
+}
+async function savePhSession(){
+  const d=v('npD');if(!/^\d{4}-\d{2}-\d{2}$/.test(d)||d>today()){toast('Date invalide');return}
+  const base=Date.now(),list=NEWPH.map((p,i)=>({id:(base+i)+'-'+uid(),d,src:p.src,pose:p.pose||undefined}));
+  try{await DB.putMany(list);NEWPH=[];dlgClose();phOpen=true;phDay=d;await loadPhotos();vib();toast(list.length>1?list.length+' photos ajoutées':'Photo ajoutée')}
+  catch(e){toast('Photos non enregistrées : mémoire pleine ?',0,4000)}
 }
 function photoMenu(id){
   const p=PHOTOS.find(x=>x.id===id);if(!p)return;
-  dlgOpen('<h2>Photo du '+fmtD(p.d)+'</h2><img src="'+p.src+'" style="width:100%;border-radius:14px;max-height:60vh;object-fit:contain;background:#000"><div class="row" style="margin-top:14px"><button class="btn danger" onclick="delPhoto(\''+id+'\')">Supprimer</button><button class="btn pri" onclick="dlgClose()">Fermer</button></div>');
+  const opt=POSES.map(([k,n])=>'<option value="'+k+'"'+(k===p.pose?' selected':'')+'>'+n+'</option>').join('')+'<option value=""'+(p.pose?'':' selected')+'>Sans pose</option>';
+  dlgOpen('<h2>'+dLong(p.d)+(p.pose?' · '+poseN(p.pose):'')+'</h2><img src="'+p.src+'" style="width:100%;border-radius:14px;max-height:56vh;object-fit:contain;background:#000"><label>Pose</label><select onchange="setPose(\''+id+'\',this.value)">'+opt+'</select><div class="row" style="margin-top:14px"><button class="btn danger" onclick="delPhoto(\''+id+'\')">Supprimer</button><button class="btn pri" onclick="dlgClose()">Fermer</button></div>');
 }
+async function setPose(id,k){const p=PHOTOS.find(x=>x.id===id);if(!p)return;const q=Object.assign({},p);if(k)q.pose=k;else delete q.pose;
+  try{await DB.put(q);await loadPhotos();toast('Pose enregistrée')}catch(e){toast('Pose non enregistrée')}}
 async function delPhoto(id){if(!confirm('Supprimer cette photo ?'))return;await DB.del(id);dlgClose();loadPhotos()}
+/* comparer : deux séances, même pose côte à côte */
+let CMP=null;
+function cmpKeys(A,B){const ka=A.list.map(p=>p.pose).filter(Boolean),kb=B.list.map(p=>p.pose).filter(Boolean);
+  const com=POSES.map(x=>x[0]).filter(k=>ka.includes(k)&&kb.includes(k));
+  if(com.length){const SH={face:'Face',gauche:'Gauche',droite:'Droit',dos:'Dos'};return com.map(k=>[k,SH[k]])}
+  const n=Math.min(A.list.length,B.list.length);return Array.from({length:n},(_,i)=>['#'+i,'Photo '+(i+1)])}
+function cmpPick(S0,k){if(k[0]==='#')return S0.list[+k.slice(1)];return S0.list.find(p=>p.pose===k)}
 function openCompare(){
-  if(PHOTOS.length<2){toast('Il faut au moins 2 photos');return}
-  const opts=sel=>PHOTOS.map((p,i)=>'<option value="'+i+'"'+(i===sel?' selected':'')+'>'+fmtD(p.d)+'</option>').join('');
-  dlgOpen('<h2>Avant / après</h2><div class="grid2"><div><label>Avant</label><select id="cmA" onchange="cmpUpd()">'+opts(0)+'</select></div><div><label>Après</label><select id="cmB" onchange="cmpUpd()">'+opts(PHOTOS.length-1)+'</select></div></div>'+
+  const ss=phSessions();if(ss.length<2){toast('Il faut des photos de 2 dates différentes');return}
+  CMP={ss,a:0,b:ss.length-1,k:null};
+  const opts=sel=>ss.map((x,i)=>'<option value="'+i+'"'+(i===sel?' selected':'')+'>'+dLong(x.d)+'</option>').join('');
+  dlgOpen('<h2>Avant / après</h2><div class="grid2"><div><label>Avant</label><select id="cmA" onchange="CMP.a=+this.value;cmpPoses()">'+opts(CMP.a)+'</select></div><div><label>Après</label><select id="cmB" onchange="CMP.b=+this.value;cmpPoses()">'+opts(CMP.b)+'</select></div></div>'+
+   '<div class="seg" id="cmK" style="margin-top:10px"></div>'+
    '<div class="cmp" style="margin-top:12px"><img id="cmImgA" alt=""><img id="cmImgB" alt=""><div class="ln" id="cmLn"></div><span class="tg" style="left:8px" id="cmTA"></span><span class="tg" style="right:8px" id="cmTB"></span></div>'+
    '<input type="range" id="cmR" min="0" max="100" value="50" step="1" oninput="cmpUpd()" style="width:100%;margin-top:10px"><div class="mut" style="text-align:center">Fais glisser pour comparer</div>'+
    '<button class="btn pri" style="width:100%;margin-top:12px" onclick="dlgClose()">Fermer</button>');
-  cmpUpd();
+  cmpPoses();
 }
+function cmpPoses(){const A=CMP.ss[CMP.a],B=CMP.ss[CMP.b],ks=cmpKeys(A,B);
+  if(!ks.some(x=>x[0]===CMP.k))CMP.k=ks.length?ks[0][0]:null;
+  $('cmK').innerHTML=ks.length?ks.map(([k,n])=>'<button class="'+(k===CMP.k?'on':'')+'" onclick="CMP.k=\''+k+'\';cmpPoses()">'+n+'</button>').join(''):'';
+  $('cmK').style.display=ks.length>1?'':'none';cmpUpd()}
 function cmpUpd(){
-  const A=PHOTOS[+v('cmA')],B=PHOTOS[+v('cmB')],r=+v('cmR');
+  if(!CMP)return;const SA=CMP.ss[CMP.a],SB=CMP.ss[CMP.b],r=+v('cmR');
+  const A=CMP.k?cmpPick(SA,CMP.k):SA.list[0],B=CMP.k?cmpPick(SB,CMP.k):SB.list[0];if(!A||!B)return;
   $('cmImgA').src=A.src;$('cmImgB').src=B.src;
   $('cmImgB').style.clipPath='inset(0 0 0 '+r+'%)';$('cmLn').style.left=r+'%';
   $('cmTA').textContent=fmtD(A.d);$('cmTB').textContent=fmtD(B.d);
@@ -1518,7 +1567,7 @@ function addWaist(){const cm=num(v('cIn'));if(!(cm>40&&cm<200)){toast('Mesure in
 let histAll=false;
 function renderHist(){
   const T=[['w','weights','kg','kg',1],['c','waist','cm','cm',1],['f','fat','pct','%',1]];
-  const dates=[...new Set([...S.weights,...S.waist,...S.fat].map(x=>x.d))].sort((a,b)=>b.localeCompare(a));
+  const dates=[...new Set([...S.weights,...S.waist].map(x=>x.d))].sort((a,b)=>b.localeCompare(a));
   if(!dates.length){$('histList').innerHTML='<div class="mut">Aucune mesure.</div>';$('histMore').style.display='none';return}
   const cell=(t,d)=>{const [k,arr,f,u]=T.find(x=>x[0]===t),L=S[arr],i=L.findIndex(x=>x.d===d);if(i<0)return'<span class="e">—</span>';
     const val=L[i][f],prev=i>0?L[i-1][f]:null;let df='';
@@ -1527,8 +1576,8 @@ function renderHist(){
       df='<small style="color:'+(good==null?'var(--mut)':good?'var(--green)':'var(--orange)')+'">'+(dd>0?'+':'−')+fr(Math.abs(dd))+'</small>'}}
     return '<span><i style="font-style:normal;white-space:nowrap">'+(t==='w'&&isWater(d)?'<b title="eau probable après un écart" style="font-weight:400;font-size:12px">💧</b> ':'')+fr(val,val%1?1:0)+' '+u+'</i>'+df+'</span>'};
   const list=histAll?dates:dates.slice(0,5);
-  $('histList').innerHTML='<div class="hcap"><span></span><div><span>Poids</span><span>Taille</span><span>% gras</span></div></div>'+
-    list.map(d=>'<button class="hrow" onclick="editMeasures(\''+d+'\')"><span class="hd">'+fmtD(d)+'</span><span class="hv">'+cell('w',d)+cell('c',d)+cell('f',d)+'</span></button>').join('');
+  $('histList').innerHTML='<div class="hcap"><span></span><div><span>Poids</span><span>Taille</span></div></div>'+
+    list.map(d=>'<button class="hrow" onclick="editMeasures(\''+d+'\')"><span class="hd">'+fmtD(d)+'</span><span class="hv">'+cell('w',d)+cell('c',d)+'</span></button>').join('');
   const m=$('histMore');if(dates.length>5){m.style.display='';m.textContent=histAll?'Réduire':'Voir tout ('+dates.length+' jours)'}else m.style.display='none';
 }
 function editMeasures(d){
@@ -1536,11 +1585,10 @@ function editMeasures(d){
   dlgOpen('<h2>'+parseD(d).toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'}).replace(/^./,c=>c.toUpperCase())+'</h2><div class="mut">Vide un champ pour supprimer cette valeur.</div>'+
    '<label>Poids (kg)</label><input id="emW" type="text" inputmode="decimal" value="'+g(S.weights,'kg')+'">'+
    '<label>Tour de taille (cm)</label><input id="emC" type="text" inputmode="decimal" value="'+g(S.waist,'cm')+'">'+
-   '<label>% de gras</label><input id="emF" type="text" inputmode="decimal" value="'+g(S.fat,'pct')+'">'+
    '<div id="emErr" style="color:var(--red);font-size:13px;margin-top:6px"></div><div class="row" style="margin-top:14px"><button class="btn danger" onclick="delDay(\''+d+'\')">Tout supprimer</button><button class="btn pri" onclick="saveMeasures(\''+d+'\')">Enregistrer</button></div>');
 }
 function saveMeasures(d){
-  const F=[['emW','weights','kg',30,250,'Poids invalide'],['emC','waist','cm',40,200,'Tour de taille invalide'],['emF','fat','pct',3,60,'% de gras invalide']],out={};
+  const F=[['emW','weights','kg',30,250,'Poids invalide'],['emC','waist','cm',40,200,'Tour de taille invalide']],out={};
   for(const [id,arr,f,lo,hi,msg] of F){const raw=v(id).trim();if(raw===''){out[arr]=null;continue}const n=num(raw);if(!(n>=lo&&n<=hi)){err('emErr',msg);return}out[arr]=n}
   for(const [id,arr,f] of F){S[arr]=S[arr].filter(x=>x.d!==d);if(out[arr]!=null){S[arr].push({d,[f]:out[arr]});S[arr].sort((a,b)=>a.d.localeCompare(b.d))}}
   save();dlgClose();render();toast('Mesures mises à jour')}
@@ -1675,7 +1723,7 @@ function restoreCheck(d){
   if(!d||typeof d!=='object'||Array.isArray(d))throw new Error('format');
   if(!Array.isArray(d.foods)||!Array.isArray(d.weights)||!Array.isArray(d.phases)||!d.phases.length)throw new Error('données');
   if(d.photos!=null){if(!Array.isArray(d.photos))throw new Error('photos');
-    const ids={};d.photos.forEach(p=>{if(!p||typeof p.id!=='string'||!p.id||typeof p.d!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(p.d)||typeof p.src!=='string'||p.src.indexOf('data:image/')!==0||ids[p.id])throw new Error('photo invalide');ids[p.id]=1})}
+    const ids={};d.photos.forEach(p=>{if(!p||typeof p.id!=='string'||!p.id||typeof p.d!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(p.d)||typeof p.src!=='string'||p.src.indexOf('data:image/')!==0||(p.pose!=null&&typeof p.pose!=='string')||ids[p.id])throw new Error('photo invalide');ids[p.id]=1})}
 }
 function importData(inp){const f=inp.files[0];if(!f)return;inp.value='';
   if(LEGACY){legacyAsk();return}

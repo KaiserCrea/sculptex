@@ -3,7 +3,7 @@
 // Ce fichier ne touche qu'aux caches dont le nom commence par « sculptex- »
 // et ne répond qu'aux requêtes situées sous sa propre portée (/sculptex/).
 const PREFIX = 'sculptex-';
-const CACHE = PREFIX + 'v34';
+const CACHE = PREFIX + 'v35';
 const CORE = ['index.html', 'manifest.json'];                     // indispensables au hors connexion
 const EXTRA = ['icon-192-v2.png', 'icon-512-v2.png', 'icon-mask-192-v3.png', 'icon-mask-512-v3.png'];
 const SCOPE = self.registration.scope;                             // ex. https://kaisercrea.github.io/sculptex/
